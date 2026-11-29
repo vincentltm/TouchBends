@@ -31,7 +31,7 @@ TouchBends brings this practice into the Touch: every pad is an exposed circuit 
 - **S32 (MIX)**: Dry / wet mix balance.
 - **S33 (CLK)**: Delay sample rate and speed (varispeed: crunchy lo-fi downclock up to 2x speed).
 - **S34 (DLY)**: Delay line length (tight comb filtering up to multi-second echoes).
-- **S35 (FBK)**: Feedback (center = off, CCW = mono, CW = ping-pong).
+- **S35 (FBK)**: Feedback (center = off, CCW = dual-mono, CW = ping-pong).
 
 ### Faders
 - **S36 (Left Fader / OSC)**: Bending oscillator pitch (from slow LFO sweeps to audio rate).
@@ -121,12 +121,12 @@ Plug in a synth or drum machine (or tap the **P10 IN** pad), set **S32 MIX** to 
 - **CLK + GND (P02 + P05)**: Pulls the clock to ground. Decelerates delay repeats into crunchy lo-fi grit; release to snap back to tempo.
 - **CLK + DLY (P02 + P06)**: Chops the delay line with the clock into rhythmic stutters.
 - **DLY + VCC (P06 + P07)**: Connects the delay to high voltage for an octave-up shimmer. Press firmly to scatter memory repeats.
-- **DLY + FBK (P06 + P09)**: Glitches the buffer into runaway feedback and micro-loops.
+- **DLY + FBK (P06 + P09)**: Glitches the buffer into feedback and micro-loops.
 - **DLY + GND (P06 + P05)**: Corrupts delay memory into bitcrush and address skips.
 - **IN + OUT (P10 + P11)**: Direct no-input feedback loop. Sculpt the squeal with **S30 AMP** and **S31 FLT**.
 
 ### 5. Acoustic String Resonator
-Turn **S34 DLY** down short (counter-clockwise) and turn up **S35 FBK**. Tap the **P10 IN** pad or send in drums to turn the delay into a plucked acoustic string. Modulate the pitch with **OSC + CLK (P03 + P02)**!
+Turn **S34 DLY** down short (counter-clockwise) and turn up **S35 FBK** (CCW or CW). Tap the **P10 IN** pad or send in drums to turn the delay into a plucked acoustic string. Modulate the pitch with **OSC + CLK (P03 + P02)**!
 
 ### 6. Reverse & Reset
 - **CLK + RST (P02 + P01)**: Reverses delay playback backward through memory while writes are frozen.
@@ -139,6 +139,9 @@ You can bend as many pads together as your hands can reach, circuit bending is a
 ---
 
 ## Building and Flashing
+
+### Flashing via Web Browser
+Download `touchbends.bin` from [Releases](https://github.com/vincentltm/TouchBends/releases), connect the Daisy Seed via USB, hold **BOOT**, tap **RESET**, release **BOOT**, and flash at [https://flash.daisy.audio/](https://flash.daisy.audio/).
 
 ### Requirements
 - `arm-none-eabi-gcc` (10.3+ or 14.x recommended)
