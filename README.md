@@ -26,22 +26,23 @@ TouchBends brings this practice into the Touch: every pad is an exposed circuit 
 <img src="manual/touchbends_layout.jpg" alt="TouchBends Layout" width="420">
 
 ### Knobs
-- **AMP**: Input volume and preamp drive.
-- **FLT**: Low-pass / high-pass filter cutoff (low-pass CCW, flat bypass at noon, high-pass CW).
-- **MIX**: Dry / wet mix balance.
-- **CLK**: Delay sample rate and speed (varispeed: crunchy lo-fi downclock up to 2x speed).
-- **FBK**: Feedback (center = off, CCW = mono, CW = ping-pong).
+- **S30 (AMP)**: Input volume and preamp drive.
+- **S31 (FLT)**: Low-pass / high-pass filter cutoff (low-pass CCW, flat bypass at noon, high-pass CW).
+- **S32 (MIX)**: Dry / wet mix balance.
+- **S33 (CLK)**: Delay sample rate and speed (varispeed: crunchy lo-fi downclock up to 2x speed).
+- **S34 (DLY)**: Delay line length (tight comb filtering up to multi-second echoes).
+- **S35 (FBK)**: Feedback (center = off, CCW = mono, CW = ping-pong).
 
 ### Faders
-- **OSC (Left)**: Bending oscillator pitch (from slow LFO sweeps to audio rate).
-- **VCC (Right)**: Circuit voltage. Slide down to starve the virtual battery into brownout.
+- **S36 (Left Fader / OSC)**: Bending oscillator pitch (from slow LFO sweeps to audio rate).
+- **S37 (Right Fader / VCC)**: Circuit voltage. Slide down to starve the virtual battery into brownout.
 
 ### Switches
-- **Waveform (Left / Switch A)**:
+- **Switch A (Left / Waveform)**:
   - **Up**: Sine wave
   - **Center**: Sawtooth wave
   - **Down**: Stepped Random (chaotic sample and hold loops)
-- **Play Mode (Right / Switch B)**:
+- **Switch B (Right / Play Mode)**:
   - **Up (Freeze)**: Locks delay buffer recording and loops captured audio.
   - **Center (Live)**: Momentary touch response. Bends release when fingers lift.
   - **Down (Latch)**: "Solders" active bends so they stay latched hands-free.
@@ -53,15 +54,30 @@ TouchBends brings this practice into the Touch: every pad is an exposed circuit 
 The 12 capacitive touch pads on the panel act as test points and circuit pins:
 
 ```text
-                 [ IN ]                       [ OUT ]
+                 [ P10: IN ]                  [ P11: OUT ]
 
-                                 [ RST ]
-                     [ MIX ]                 [ CLK ]
+                                [ P01: RST ]
+                    [ P00: MIX ]             [ P02: CLK ]
 
-       [ OSC ]       [ FLT ]                 [ DLY ]       [ VCC ]
+       [ P03: OSC ] [ P04: FLT ]             [ P06: DLY ] [ P07: VCC ]
 
-                     [ AMP ]     [ GND ]     [ FBK ]
+                    [ P08: AMP ] [ P05: GND ][ P09: FBK ]
 ```
+
+| Pad | Node | Function |
+|---|---|---|
+| **P00** | **MIX** | Master dry / wet summing junction |
+| **P01** | **RST** | Memory reset bus |
+| **P02** | **CLK** | Master delay clock & sample rate |
+| **P03** | **OSC** | Bending probe oscillator output |
+| **P04** | **FLT** | Resonant state-variable filter cutoff |
+| **P05** | **GND** | Circuit ground plane (0V) |
+| **P06** | **DLY** | Delay read head & time node |
+| **P07** | **VCC** | Virtual power rail supply |
+| **P08** | **AMP** | Preamp overdrive & input stage |
+| **P09** | **FBK** | Feedback return loop |
+| **P10** | **IN** | Audio input probe & tactile contact mic |
+| **P11** | **OUT** | Audio output probe test point |
 
 ### How to Bend
 
@@ -69,13 +85,13 @@ Bridge two or more pads with your fingers or conductive objects like coins. **Th
 
 Every pad corresponds to an exposed part of the circuit (see the diagram above). All connections will do something: you can modulate the filter or delay speed with the bending oscillator, feed the output back into the amp, or crash the circuit by grounding the voltage.
 
-* **Top Logo Pads (IN & OUT)**: Expose the audio input and output nodes. The **IN** pad also doubles as an acoustic contact mic (tap, rub, or scrape it with your fingernails!). Bridging **IN + OUT** creates direct no-input feedback loops.
-* **RST (Reset Pad)**: Exposes the memory reset bus. Bridging **RST + GND** instantly flushes the delay memory.
+* **Top Logo Pads (P10 IN & P11 OUT)**: Expose the audio input and output nodes. The **P10 IN** pad also doubles as an acoustic contact mic (tap, rub, or scrape it with your fingernails!). Bridging **P10 IN + P11 OUT** creates direct no-input feedback loops.
+* **P01 RST (Reset Pad)**: Exposes the memory reset bus. Bridging **P01 RST + P05 GND** instantly flushes the delay memory.
 
 ## The Power Rail & Oscillator
 
-- **VCC (Right Fader)**: Circuit voltage. Slide it down to starve the virtual battery. The preamp will saturate faster, repeats will get crunchy and start skipping, and at the bottom the circuit browns out. All bends pull from this same power rail: the more pads you touch, the more the voltage sags!
-- **OSC (Left Fader & Switch A)**: A bending oscillator that sweeps from slow pulses up to audio rate. Switch A picks Sine (up), Saw (center), or Stepped Random (down). It is silent until you bend it into the circuit.
+- **S37 VCC (Right Fader)**: Circuit voltage. Slide it down to starve the virtual battery. The preamp will saturate faster, repeats will get crunchy and start skipping, and at the bottom the circuit browns out. All bends pull from this same power rail: the more pads you touch, the more the voltage sags!
+- **S36 OSC (Left Fader & Switch A)**: A bending oscillator that sweeps from slow pulses up to audio rate. Switch A picks Sine (up), Saw (center), or Stepped Random (down). It is silent until you bend it into the circuit.
 
 ---
 
@@ -84,37 +100,37 @@ Every pad corresponds to an exposed part of the circuit (see the diagram above).
 Try these in order to get a feel for the instrument:
 
 ### 1. The Bending Oscillator
-Bridge **OSC + AMP** to hear the oscillator through the preamp.
-- Move the **OSC** fader to sweep pitch from slow clicks to high tones.
+Bridge **OSC + AMP (P03 + P08)** to hear the oscillator through the preamp.
+- Move the **S36 OSC** fader to sweep pitch from slow clicks to high tones.
 - Flip **Switch A** to compare Sine, Saw, and Stepped Random.
-- Turn up **AMP** to overdrive it into warm saturation or harsh distortion.
+- Turn up **S30 AMP** to overdrive it into warm saturation or harsh distortion.
 
 ### 2. Shaping with the Filter
-- **OSC + FLT**: Modulates the filter cutoff with the oscillator for vocal, buzzing tones.
-- **OSC + AMP + FLT (Switch A Down)**: Put the oscillator in Stepped Random and turn the OSC fader down low. This pings the resonant filter in generative melodic sequences like a modular sample and hold.
+- **OSC + FLT (P03 + P04)**: Modulates the filter cutoff with the oscillator for vocal, buzzing tones.
+- **OSC + AMP + FLT (P03 + P08 + P04, Switch A Down)**: Put the oscillator in Stepped Random and turn the OSC fader down low. This pings the resonant filter in generative melodic sequences like a modular sample and hold.
 
 ### 3. Modulating Delay
-- **OSC + CLK**: Modulates delay clock for pitch vibrato, chorus, and FM sidebands.
-- **OSC + DLY**: Modulates delay time based on the oscillator waveform:
+- **OSC + CLK (P03 + P02)**: Modulates delay clock for pitch vibrato, chorus, and FM sidebands.
+- **OSC + DLY (P03 + P06)**: Modulates delay time based on the oscillator waveform:
   - **Saw**: Granular scrubbing (buffer scrub at low speeds, grain clouds at high speeds).
   - **Sine**: Smooth back-and-forth delay time sweep.
   - **Stepped Random**: Rhythmic stutter and random tap jumps.
 
 ### 4. Bending External Audio & Delay
-Plug in a synth or drum machine (or tap the **IN** pad), set **MIX** to taste, and turn up **DLY** and **FBK**:
-- **CLK + GND**: Pulls the clock to ground. Decelerates delay repeats into crunchy lo-fi grit; release to snap back to tempo.
-- **CLK + DLY**: Chops the delay line with the clock into rhythmic stutters.
-- **DLY + VCC**: Connects the delay to high voltage for an octave-up shimmer. Press firmly to scatter memory repeats.
-- **DLY + FBK**: Glitches the buffer into runaway feedback and micro-loops.
-- **DLY + GND**: Corrupts delay memory into bitcrush and address skips.
-- **IN + OUT**: Direct no-input feedback loop. Sculpt the squeal with **AMP** and **FLT**.
+Plug in a synth or drum machine (or tap the **P10 IN** pad), set **S32 MIX** to taste, and turn up **S34 DLY** and **S35 FBK**:
+- **CLK + GND (P02 + P05)**: Pulls the clock to ground. Decelerates delay repeats into crunchy lo-fi grit; release to snap back to tempo.
+- **CLK + DLY (P02 + P06)**: Chops the delay line with the clock into rhythmic stutters.
+- **DLY + VCC (P06 + P07)**: Connects the delay to high voltage for an octave-up shimmer. Press firmly to scatter memory repeats.
+- **DLY + FBK (P06 + P09)**: Glitches the buffer into runaway feedback and micro-loops.
+- **DLY + GND (P06 + P05)**: Corrupts delay memory into bitcrush and address skips.
+- **IN + OUT (P10 + P11)**: Direct no-input feedback loop. Sculpt the squeal with **S30 AMP** and **S31 FLT**.
 
 ### 5. Acoustic String Resonator
-Turn **DLY** down short (counter-clockwise) and turn up **FBK**. Tap the **IN** pad or send in drums to turn the delay into a plucked acoustic string. Modulate the pitch with **OSC + CLK**!
+Turn **S34 DLY** down short (counter-clockwise) and turn up **S35 FBK**. Tap the **P10 IN** pad or send in drums to turn the delay into a plucked acoustic string. Modulate the pitch with **OSC + CLK (P03 + P02)**!
 
 ### 6. Reverse & Reset
-- **CLK + RST**: Reverses delay playback backward through memory while writes are frozen.
-- **RST + GND**: Instantly flushes the delay buffer clean.
+- **CLK + RST (P02 + P01)**: Reverses delay playback backward through memory while writes are frozen.
+- **RST + GND (P01 + P05)**: Instantly flushes the delay buffer clean.
 
 ---
 
