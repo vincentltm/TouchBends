@@ -47,6 +47,9 @@ public:
             _live_pressures[i] = 0.0f;
             _prev_pressures[i] = 0.0f;
             _sweat_drift[i] = 0.0f;
+            _pad_drift[i] = 0.0f;
+            _pad_dip[i] = 0.0f;
+            _pad_dip_cd[i] = 0;
         }
         _crackle_seed = 0x9E3779B9u;
         for (size_t k = 0; k < 3; ++k) {
@@ -334,6 +337,50 @@ public:
         }
         _prev_is_latched = is_latched;
 
+        // 3a. Voltage-extreme organic modulation for held & latched pads (clean 1.0 in center ~0.26..0.75)
+        float pad_mod[kPhysicalNodes];
+        const float lo_m = (starve > 0.48f) ? std::clamp((starve - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
+        const float hi_m = (overvolt > 0.48f) ? std::clamp((overvolt - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
+        const float audio_push = std::clamp(audio_env * 2.2f, 0.0f, 1.0f);
+        for (size_t i = 0; i < kPhysicalNodes; ++i) {
+            if (lo_m > 0.001f || hi_m > 0.001f) {
+                _crackle_seed ^= _crackle_seed << 13;
+                _crackle_seed ^= _crackle_seed >> 17;
+                _crackle_seed ^= _crackle_seed << 5;
+                float rnd = static_cast<float>(static_cast<int32_t>(_crackle_seed)) * (1.0f / 2147483648.0f);
+
+                if (lo_m > 0.001f) {
+                    // Undervolted: slow woozy bias drift + occasional brief contact sputter dips
+                    _pad_drift[i] = std::clamp(_pad_drift[i] * 0.992f + (rnd * 0.014f - 0.0015f) * lo_m, -0.30f, 0.16f);
+                    if (_pad_dip_cd[i] > 0) {
+                        _pad_dip_cd[i]--;
+                    } else if (((_crackle_seed >> 8) & 0x3FFu) < static_cast<uint32_t>(2.0f + 5.0f * lo_m * (0.6f + 0.8f * audio_push))) {
+                        _pad_dip[i] = -(0.28f + 0.34f * lo_m) * (0.6f + 0.4f * std::abs(rnd));
+                        _pad_dip_cd[i] = 450u + ((_crackle_seed >> 18) % 1400u); // ~0.6s..2.5s breather
+                    }
+                    _pad_dip[i] *= 0.975f; // smooth ~55ms recovery
+                    float sag = -0.10f * lo_m * audio_push;
+                    pad_mod[i] = std::clamp(1.0f + _pad_drift[i] + _pad_dip[i] + sag, 0.20f, 1.12f);
+                } else {
+                    // Overvolted: nervous thermal flutter + occasional sharp micro-surges / twitches
+                    _pad_drift[i] = std::clamp(_pad_drift[i] * 0.978f + rnd * 0.026f * hi_m, -0.22f, 0.24f);
+                    if (_pad_dip_cd[i] > 0) {
+                        _pad_dip_cd[i]--;
+                    } else if (((_crackle_seed >> 8) & 0x3FFu) < static_cast<uint32_t>(3.0f + 7.0f * hi_m * (0.5f + 0.9f * audio_push))) {
+                        float dir = ((_crackle_seed & 1u) != 0u) ? 1.0f : -1.0f;
+                        _pad_dip[i] = dir * (0.22f + 0.28f * hi_m) * (0.6f + 0.4f * std::abs(rnd));
+                        _pad_dip_cd[i] = 300u + ((_crackle_seed >> 18) % 1100u); // ~0.4s..1.9s breather
+                    }
+                    _pad_dip[i] *= 0.955f; // crisp ~30ms twitch decay
+                    pad_mod[i] = std::clamp(1.0f + _pad_drift[i] + _pad_dip[i], 0.25f, 1.25f);
+                }
+            } else {
+                _pad_drift[i] *= 0.95f;
+                _pad_dip[i] *= 0.92f;
+                pad_mod[i] = 1.0f;
+            }
+        }
+
         // 3. Assemble total conductance matrix and active bridge list
         _num_active_bridges = 0;
         if (!is_latched) {
@@ -341,6 +388,9 @@ public:
                 _conductance[i][i] = 0.0f;
                 for (size_t j = i + 1; j < kPhysicalNodes; ++j) {
                     float total_g = live_g[i][j];
+                    if (total_g > tuning::kBridgeThreshold && !((i == NodeGnd && j == NodeVcc) || (i == NodeVcc && j == NodeGnd))) {
+                        total_g = std::clamp(total_g * 0.5f * (pad_mod[i] + pad_mod[j]), 0.0f, 1.0f);
+                    }
                     _conductance[i][j] = total_g;
                     _conductance[j][i] = total_g;
 
@@ -366,6 +416,9 @@ public:
                         total_g = std::clamp(latched + live_g[i][j] * (1.0f - latched), 0.0f, 1.0f);
                     } else {
                         total_g = std::max(live_g[i][j], _latched_conductance[i][j]);
+                    }
+                    if (total_g > tuning::kBridgeThreshold && !((i == NodeGnd && j == NodeVcc) || (i == NodeVcc && j == NodeGnd))) {
+                        total_g = std::clamp(total_g * 0.5f * (pad_mod[i] + pad_mod[j]), 0.0f, 1.0f);
                     }
                     total_g = std::min(1.0f, total_g);
                     _conductance[i][j] = total_g;
@@ -397,6 +450,9 @@ public:
                 eff_p = std::clamp(latched + live_p * (1.0f - latched), 0.0f, 1.0f);
             } else if (is_latched) {
                 eff_p = std::max(live_p, _latched_pressures[i]);
+            }
+            if (eff_p > tuning::kTouchThreshold) {
+                eff_p = std::clamp(eff_p * pad_mod[i], tuning::kTouchThreshold + 0.01f, 1.0f);
             }
             _pressures[i] = eff_p;
             sum_p += eff_p;
@@ -525,6 +581,9 @@ private:
 
     float    _prev_pressures[kPhysicalNodes]{0.0f};
     float    _sweat_drift[kPhysicalNodes]{0.0f};
+    float    _pad_drift[kPhysicalNodes]{0.0f};
+    float    _pad_dip[kPhysicalNodes]{0.0f};
+    uint16_t _pad_dip_cd[kPhysicalNodes]{0};
     uint32_t _crackle_seed{0x9E3779B9u};
 
     struct GhostBridge {

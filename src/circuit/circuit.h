@@ -123,8 +123,32 @@ public:
             return auth;
         };
 
+        // Subtle circuit-wide thermal/brownout parameter drift in the outer voltage zones (never touches CLK/DLY pitch!)
+        const float lo_drift = (starve > 0.48f) ? std::clamp((starve - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
+        const float hi_drift = (state.overvolt > 0.48f) ? std::clamp((state.overvolt - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
+        if (lo_drift > 0.001f || hi_drift > 0.001f) {
+            _drift_rng ^= _drift_rng << 13;
+            _drift_rng ^= _drift_rng >> 17;
+            _drift_rng ^= _drift_rng << 5;
+            float r1 = static_cast<float>(static_cast<int32_t>(_drift_rng)) * (1.0f / 2147483648.0f);
+            _drift_rng ^= _drift_rng << 13;
+            _drift_rng ^= _drift_rng >> 17;
+            _drift_rng ^= _drift_rng << 5;
+            float r2 = static_cast<float>(static_cast<int32_t>(_drift_rng)) * (1.0f / 2147483648.0f);
+            if (lo_drift > 0.001f) {
+                _flt_wander = std::clamp(_flt_wander * 0.994f + (r1 * 0.006f - 0.0005f) * lo_drift, -0.065f, 0.035f);
+                _fbk_wander = std::clamp(_fbk_wander * 0.995f + r2 * 0.004f * lo_drift, -0.035f, 0.030f);
+            } else {
+                _flt_wander = std::clamp(_flt_wander * 0.985f + r1 * 0.009f * hi_drift, -0.045f, 0.055f);
+                _fbk_wander = std::clamp(_fbk_wander * 0.988f + r2 * 0.006f * hi_drift, -0.030f, 0.040f);
+            }
+        } else {
+            _flt_wander *= 0.95f;
+            _fbk_wander *= 0.95f;
+        }
+
         state.s30_amp = std::clamp(frame.s30_amp + state.pull[NodeAmp] * calc_pull_depth(NodeAmp, 0.20f, 0.50f), 0.0f, 1.0f);
-        state.s31_flt = std::clamp(frame.s31_flt + state.pull[NodeFlt] * calc_pull_depth(NodeFlt, 0.20f, 0.65f), 0.0f, 1.0f);
+        state.s31_flt = std::clamp(frame.s31_flt + state.pull[NodeFlt] * calc_pull_depth(NodeFlt, 0.20f, 0.65f) + _flt_wander, 0.0f, 1.0f);
         state.s32_mix = std::clamp(frame.s32_mix + state.pull[NodeMix] * calc_pull_depth(NodeMix, 0.20f, 0.55f), 0.0f, 1.0f);
         // Prevent VCC rail DC pull from detuning CLK during CLK+VCC shimmer or yanking DLY time during DLY+VCC cloud
         float g_clk_vcc = _contacts.Conductance(NodeClk, NodeVcc);
@@ -133,7 +157,7 @@ public:
         float g_dly_vcc = _contacts.Conductance(NodeDly, NodeVcc);
         float dly_pull_scale = 1.0f - std::min(1.0f, g_dly_vcc * 1.4f);
         state.s34_dly = std::clamp(frame.s34_dly + state.pull[NodeDly] * calc_pull_depth(NodeDly, 0.20f, 0.60f) * dly_pull_scale, 0.0f, 1.0f);
-        state.s35_fbk = std::clamp(frame.s35_fbk + state.pull[NodeFbk] * calc_pull_depth(NodeFbk, 0.20f, 0.60f), 0.0f, 1.0f);
+        state.s35_fbk = std::clamp(frame.s35_fbk + state.pull[NodeFbk] * calc_pull_depth(NodeFbk, 0.20f, 0.60f) + _fbk_wander, 0.0f, 1.0f);
         state.s36_osc = std::clamp(frame.s36_osc + state.pull[NodeOsc] * calc_pull_depth(NodeOsc, 0.20f, 0.65f), 0.0f, 1.0f);
 
         state.pressure_in = state.pressures[NodeIn];
@@ -265,6 +289,9 @@ private:
     Rail               _rail;
     BendEngine         _bend_engine;
     DelayBends         _delay_bends;
+    uint32_t           _drift_rng{0x3C6EF35Fu};
+    float              _flt_wander{0.0f};
+    float              _fbk_wander{0.0f};
 };
 
 } // namespace bends
