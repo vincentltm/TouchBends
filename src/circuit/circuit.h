@@ -127,7 +127,10 @@ public:
         state.s31_flt = std::clamp(frame.s31_flt + state.pull[NodeFlt] * calc_pull_depth(NodeFlt, 0.20f, 0.65f), 0.0f, 1.0f);
         state.s32_mix = std::clamp(frame.s32_mix + state.pull[NodeMix] * calc_pull_depth(NodeMix, 0.20f, 0.55f), 0.0f, 1.0f);
         state.s33_clk = std::clamp(frame.s33_clk + state.pull[NodeClk] * calc_pull_depth(NodeClk, 0.20f, 0.70f), 0.0f, 1.0f);
-        state.s34_dly = std::clamp(frame.s34_dly + state.pull[NodeDly] * calc_pull_depth(NodeDly, 0.20f, 0.60f), 0.0f, 1.0f);
+        // Prevent VCC rail DC pull from yanking DLY time out to 20s empty buffer during DLY+VCC shimmer
+        float g_dly_vcc = _contacts.Conductance(NodeDly, NodeVcc);
+        float dly_pull_scale = 1.0f - std::min(1.0f, g_dly_vcc * 1.4f);
+        state.s34_dly = std::clamp(frame.s34_dly + state.pull[NodeDly] * calc_pull_depth(NodeDly, 0.20f, 0.60f) * dly_pull_scale, 0.0f, 1.0f);
         state.s35_fbk = std::clamp(frame.s35_fbk + state.pull[NodeFbk] * calc_pull_depth(NodeFbk, 0.20f, 0.60f), 0.0f, 1.0f);
         state.s36_osc = std::clamp(frame.s36_osc + state.pull[NodeOsc] * calc_pull_depth(NodeOsc, 0.20f, 0.65f), 0.0f, 1.0f);
 

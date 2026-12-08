@@ -46,8 +46,8 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(Dly, Gnd, Slot::DlySkip,        Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // DLY - VCC: Delay write scatter & octave-up shimmer sparkle
-    BEND_PAIR(Dly, Vcc, Slot::DlyScatter,     Sig::One,      1.00f, When::Always, Flag::None),
-    BEND_PAIR(Dly, Vcc, Slot::DlySparkle,     Sig::One,      1.00f, When::Always, Flag::None),
+    BEND_PAIR(Dly, Vcc, Slot::DlyScatter,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
+    BEND_PAIR(Dly, Vcc, Slot::DlySparkle,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // DLY - FBK: Delay feedback glitch and crossfeed modulation
     BEND_PAIR(Dly, Fbk, Slot::DlyFbkGlitch,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
