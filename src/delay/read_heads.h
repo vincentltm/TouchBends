@@ -55,7 +55,7 @@ public:
         _target_samples = std::clamp(target, tuning::kMinDelaySamples, static_cast<float>(DelayMemory::kSize - 2));
     }
 
-    BENDS_COLD void PrepareBlock(const TimeRegisters& time_reg, float target_samples, float read_speed = 1.0f) {
+    BENDS_COLD void PrepareBlock(const TimeRegisters& time_reg, float target_samples, float read_speed = 1.0f, float clock_rate = 1.0f) {
         _target_samples = std::clamp(target_samples, tuning::kMinDelaySamples, static_cast<float>(DelayMemory::kSize - 2));
 
         if (!_initialized) {
@@ -102,8 +102,9 @@ public:
         }
         _was_looping = time_reg.has_loop;
 
-        // Short delay range (< 50ms): continuous per-sample slew (wait for any active crossfade to finish so crossing 1/3 never pops!)
-        if (_target_samples < tuning::kKarplusMaxSamples && !time_reg.has_loop && !_xfade_active) {
+        // Short delay range (< 50ms real time, scaled by actual clock_rate): continuous per-sample slew
+        float karplus_thresh = tuning::kKarplusMaxSamples * std::clamp(clock_rate, 0.15f, 2.0f);
+        if (_target_samples < karplus_thresh && !time_reg.has_loop && !_xfade_active) {
             if (_active_head != 0) {
                 _head_a = _head_b;
                 _active_head = 0;
@@ -117,7 +118,7 @@ public:
         } else {
             _karplus_inc = 0.0f;
             _karplus_d = (_active_head == 0) ? _head_a : _head_b;
-            if (_head_a < tuning::kKarplusMaxSamples && _head_b < tuning::kKarplusMaxSamples) {
+            if (_head_a < karplus_thresh && _head_b < karplus_thresh) {
                 _head_a = _karplus_d;
                 _head_b = _karplus_d;
             }

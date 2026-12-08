@@ -91,7 +91,7 @@ public:
             reg.time.loop_len = std::clamp(target_samples, 48.0f, static_cast<float>(DelayMemory::kSize - 48000));
         }
 
-        _heads.PrepareBlock(reg.time, target_samples, reg.speed.speed);
+        _heads.PrepareBlock(reg.time, target_samples, reg.speed.speed, reg.clock.rate);
 
         _cached_eff_clock = std::clamp(reg.clock.rate, 0.00002f, 1.0f);
         _converter.Prepare(_cached_eff_clock, reg.data);
