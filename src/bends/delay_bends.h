@@ -647,36 +647,17 @@ public:
 
         if (_smooth_amount > 0.005f) {
             if (ctx.vcc >= 0.45f) {
-                // Continuous crystalline +1 octave Bode shimmer (keeps full wet volume at MIX = 100%)
+                // Lush, pressure-blended +1 octave Bode shimmer (keeps fundamental warm & loud at MIX = 100%)
                 reg.time.bode_active = true;
-                reg.time.bode_shift = (_smooth_amount < 0.35f) ? 7.0f : 12.0f;
+                reg.time.bode_shift = 12.0f;
+                reg.time.bode_mix = _smooth_amount * 0.58f;
 
-                // High-voltage feedback excitation and stereo crossfeed bloom
-                reg.feedback.gain *= (1.0f + _smooth_amount * 0.25f);
-                reg.feedback.runaway = std::max(reg.feedback.runaway, _smooth_amount * 0.35f);
+                // Gentle stereo crossfeed bloom & subtle feedback sustain (no harsh runaway aliasing)
+                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.15f), 0.94f);
                 reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.55f);
 
-                // Open feedback low-pass damping (higher alpha = brighter) + gentle shimmer air HPF
-                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.35f, 0.25f, 0.98f);
-                reg.feedback.tone_hp = std::min(reg.feedback.tone_hp + _smooth_amount * 0.06f, 0.10f);
-
-                // Address scatter micro-jumps on firm presses (> 0.55 pressure), snapped cleanly on single IN hits
-                if (_smooth_amount > 0.55f) {
-                    if (ctx.in_hit) {
-                        _scatter_timer = 0;
-                    }
-                    if (_scatter_timer > 0) {
-                        _scatter_timer--;
-                    } else {
-                        _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
-                        _scatter_timer = 36 + (_rng % 48);
-                        float scatter_offset = static_cast<float>(_rng % 9600); // short jump up to 200ms
-                        reg.time.RequestJump(std::clamp(reg.time.offset - scatter_offset,
-                                                        tuning::kMinDelaySamples,
-                                                        static_cast<float>(tuning::kDelayFrames - 4800)),
-                                             128);
-                    }
-                }
+                // Gently brighten feedback low-pass without choking lows
+                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.25f, 0.30f, 0.96f);
                 _ghost_held = false;
             } else {
                 // Starved rail: Ghost memory address jump (1.5s - 3.5s in the past)
@@ -719,9 +700,8 @@ public:
     void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
         (void)ctx;
         if (amount > 0.02f) {
-            // Stereo crossfeed and feedback shimmer bloom (pitch shift handled cleanly by Scatter's Bode reader)
-            reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, amount * 0.70f);
-            reg.feedback.runaway = std::max(reg.feedback.runaway, amount * 0.35f);
+            // Stereo crossfeed bloom (octave shimmer handled cleanly by Scatter's Bode reader)
+            reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, amount * 0.65f);
         }
     }
 };

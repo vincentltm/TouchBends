@@ -32,8 +32,9 @@ struct TimeRegisters {
     uint32_t loop_anchor{0};                // Loop window start index
     float loop_len{4800.0f};                // Loop window length in samples
 
-    bool  bode_active{false};               // True when VCC-DLY Bode frequency shift is active
-    float bode_shift{0.0f};                 // Frequency shift amount in Hz (-450 to +450 Hz)
+    bool  bode_active{false};               // True when VCC-DLY Bode pitch shimmer is active
+    float bode_shift{0.0f};                 // Pitch shift in semitones (+12.0 = +1 oct)
+    float bode_mix{0.0f};                   // Shimmer blend amount (0.0 to 1.0, pressure-scaled)
 
     bool  jump_req{false};                  // Request jump crossfade
     float jump_target{tuning::kMinDelaySamples};

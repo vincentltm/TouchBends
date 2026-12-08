@@ -183,18 +183,17 @@ public:
             }
         }
 
-        // Precompute Bode shift constants if active
-        if (time_reg.bode_active) {
-            _bode_mix += 0.35f * (1.0f - _bode_mix);
-        } else if (_bode_mix > 0.001f) {
-            _bode_mix += 0.35f * (0.0f - _bode_mix);
-            if (_bode_mix < 0.001f) _bode_mix = 0.0f;
+        // Precompute Bode shimmer constants if active (smoothly tracks pressure-scaled bode_mix)
+        float target_bode_mix = time_reg.bode_active ? std::clamp(time_reg.bode_mix, 0.0f, 1.0f) : 0.0f;
+        if (target_bode_mix > 0.001f || _bode_mix > 0.001f) {
+            _bode_mix += 0.18f * (target_bode_mix - _bode_mix);
+            if (_bode_mix < 0.001f && target_bode_mix <= 0.001f) _bode_mix = 0.0f;
         }
 
         if (time_reg.bode_active || _bode_mix > 0.001f) {
             float ratio = FastPow2(time_reg.bode_shift * (1.0f / 12.0f));
             _bode_speed_delta = ratio - 1.0f;
-            constexpr float kBodeWindow = 1536.0f;
+            constexpr float kBodeWindow = 3072.0f; // 64ms smooth grain window (eliminates 32ms buzz)
             _bode_d_phi = std::abs(_bode_speed_delta) * (1.0f / kBodeWindow);
         }
 
@@ -349,7 +348,7 @@ public:
         // 1. Bode Frequency Shifter Grain Reader:
         Stereo bode_out(0.0f, 0.0f);
         if (__builtin_expect(_bode_mix > 0.001f, 0)) {
-            constexpr float kBodeWindow = 1536.0f;
+            constexpr float kBodeWindow = 3072.0f;
             _bode_phase += _bode_d_phi;
             if (_bode_phase >= 1.0f) _bode_phase -= 1.0f;
 
