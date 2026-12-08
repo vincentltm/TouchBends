@@ -62,14 +62,14 @@ public:
 
         // Variclock speed & sample rate (S33 CLK):
         // Center detent (0.47 to 0.53) = exact 1.000x concert pitch, 48 kHz clean studio quality
-        // Counter-clockwise (0.47 down to 0.00) = variable sample rate down to 0.200x (9.6 kHz lo-fi aliasing)
+        // Counter-clockwise (0.47 down to 0.00) = variable sample rate down to 0.080x (3.8 kHz lo-fi aliasing)
         // Clockwise (0.53 to 1.00) = overclock up to 2.000x (96 kHz equivalent / +1 octave pitch up)
         float base_speed;
         if (_clk_dc > 0.53f) {
             base_speed = 1.00f + 1.00f * ((_clk_dc - 0.53f) * (1.0f / 0.47f));
         } else if (_clk_dc < 0.47f) {
             float t = _clk_dc * (1.0f / 0.47f);
-            base_speed = 0.20f + 0.80f * (t * t);
+            base_speed = 0.08f + 0.92f * (t * t);
         } else {
             base_speed = 1.000f;
         }

@@ -56,8 +56,8 @@ struct Lofi {
             whine_scale = 0.0f;
             detent_blend = (clock_speed < 0.99f) ? std::clamp((0.99f - clock_speed) * 20.0f, 0.0f, 1.0f) : -1.0f;
         } else {
-            // Underclock intensity: 0.0 at 0.92x, ramping to 1.0 at 0.20x
-            lofi_amt = std::clamp((0.92f - clock_speed) * 1.3888889f, 0.0f, 1.0f);
+            // Underclock intensity: 0.0 at 0.92x, ramping to 1.0 at 0.08x
+            lofi_amt = std::clamp((0.92f - clock_speed) * 1.1904762f, 0.0f, 1.0f);
 
             // Heterodyne whistle: ONLY active when physically bending CLK + GND (brake_amt > 0.02f)
             // Completely silent during normal knob underclocking
@@ -74,8 +74,8 @@ struct Lofi {
                 max_slew = 2.0f;
                 alpha = 0.95f;
             } else {
-                // ADM slew rate limiting
-                max_slew = 0.040f + 0.36f * (clock_speed * clock_speed);
+                // ADM slew rate limiting (crisp enough to let zero-order-hold aliasing ring through)
+                max_slew = 0.095f + 0.36f * (clock_speed * clock_speed);
 
                 // Reconstruction filter cutoff tracking clock
                 float inv_sr = (sample_rate > 0.0f) ? (1.0f / sample_rate) : (1.0f / 48000.0f);
@@ -126,7 +126,7 @@ struct Lofi {
         } else {
             lp1 += alpha * (integrator - lp1);
             lp2 += alpha * (lp1 - lp2);
-            float eff_grit = (filter_bypass > 0.01f) ? filter_bypass : (lofi_amt * 0.18f);
+            float eff_grit = (filter_bypass > 0.01f) ? std::max(filter_bypass, lofi_amt * 0.58f) : (lofi_amt * 0.58f);
             out = lp2 + eff_grit * (integrator - lp2);
         }
 
