@@ -54,7 +54,7 @@ public:
         }
         _crackle_seed = 0x9E3779B9u;
         for (size_t k = 0; k < 3; ++k) {
-            _ghosts[k] = GhostBridge{};
+            _crosstalk[k] = CrosstalkBridge{};
         }
     }
 
@@ -138,16 +138,16 @@ public:
         }
 
         // 1b. Transient-driven parasitic crosstalk between physically adjacent pads
-        // Kept in separate ghost_g / ghost_p arrays so Latch/Lock NEVER captures random voltage ghosts!
-        float ghost_g[kPhysicalNodes][kPhysicalNodes] = {{0.0f}};
-        float ghost_p[kPhysicalNodes] = {0.0f};
-        // Wide clean zone (~0.24..0.82 on VCC fader): ghosting only wakes up in the true extremes!
+        // Kept in separate xtalk_g / xtalk_p arrays so Latch/Lock NEVER captures random voltage crosstalk!
+        float xtalk_g[kPhysicalNodes][kPhysicalNodes] = {{0.0f}};
+        float xtalk_p[kPhysicalNodes] = {0.0f};
+        // Wide clean zone (~0.24..0.82 on VCC fader): crosstalk only wakes up in the true extremes!
         {
-            const bool starve_ghost = (starve > 0.62f);
-            const bool over_ghost = (overvolt > 0.62f);
-            const float intensity = starve_ghost
+            const bool starve_xtalk = (starve > 0.62f);
+            const bool over_xtalk = (overvolt > 0.62f);
+            const float intensity = starve_xtalk
                 ? std::clamp((starve - 0.62f) / 0.38f, 0.0f, 1.0f)
-                : (over_ghost ? std::clamp((overvolt - 0.62f) / 0.38f, 0.0f, 1.0f) : 0.0f);
+                : (over_xtalk ? std::clamp((overvolt - 0.62f) / 0.38f, 0.0f, 1.0f) : 0.0f);
 
             // Only musical, non-muting pairs (never OUT/AMP/MIX/RST/VCC <-> GND)
             static constexpr uint8_t kAdjStarve[8][2] = {
@@ -176,7 +176,7 @@ public:
             const float sig_drive = std::clamp(0.22f + audio_env * 2.8f, 0.0f, 1.0f);
 
             for (size_t k = 0; k < 3; ++k) {
-                GhostBridge& gb = _ghosts[k];
+                CrosstalkBridge& gb = _crosstalk[k];
                 if (gb.active) {
                     if (intensity <= 0.001f) {
                         gb.stage = 2; // smooth release when VCC returns to neutral
@@ -209,10 +209,10 @@ public:
                         float breathe = 0.86f + 0.14f * FastSin(gb.drift_phase);
                         gb.g = gb.peak_g * gb.env * breathe;
                         if (gb.g > tuning::kBridgeThreshold) {
-                            ghost_g[gb.a][gb.b] = std::max(ghost_g[gb.a][gb.b], gb.g);
-                            ghost_g[gb.b][gb.a] = ghost_g[gb.a][gb.b];
-                            ghost_p[gb.a] = std::max(ghost_p[gb.a], gb.g);
-                            ghost_p[gb.b] = std::max(ghost_p[gb.b], gb.g);
+                            xtalk_g[gb.a][gb.b] = std::max(xtalk_g[gb.a][gb.b], gb.g);
+                            xtalk_g[gb.b][gb.a] = xtalk_g[gb.a][gb.b];
+                            xtalk_p[gb.a] = std::max(xtalk_p[gb.a], gb.g);
+                            xtalk_p[gb.b] = std::max(xtalk_p[gb.b], gb.g);
                         }
                     }
                 } else if (intensity > 0.05f && sig_drive > 0.05f) {
@@ -223,7 +223,7 @@ public:
                         if (k == 1 && intensity < 0.45f) continue;
                         if (k == 2 && intensity < 0.78f) continue;
                         uint32_t r = next_rand();
-                        uint32_t thresh = static_cast<uint32_t>((starve_ghost ? 950.0f : 1550.0f) * intensity * intensity * sig_drive);
+                        uint32_t thresh = static_cast<uint32_t>((starve_xtalk ? 950.0f : 1550.0f) * intensity * intensity * sig_drive);
                         if ((r & 0xFFFFFu) < thresh) {
                             uint32_t r2 = next_rand();
                             bool picked = false;
@@ -250,7 +250,7 @@ public:
                                 }
                             }
                             if (!picked) {
-                                if (starve_ghost) {
+                                if (starve_xtalk) {
                                     uint8_t idx = r2 % 8;
                                     gb.a = kAdjStarve[idx][0];
                                     gb.b = kAdjStarve[idx][1];
@@ -264,7 +264,7 @@ public:
                             // ~40% of events lock/hold longer (0.8s..3.4s) so bends layer and evolve!
                             bool long_lock = ((r3 & 7u) < 3u);
                             bool snap_off = ((r3 & 0x18u) == 0u);
-                            if (starve_ghost) {
+                            if (starve_xtalk) {
                                 gb.peak_g = 0.28f + 0.42f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
                                 gb.rise_rate = 1.0f / (180.0f + static_cast<float>((r2 >> 16) & 0x1FFu));
                                 gb.hold_ticks = long_lock ? (750u + (r3 & 0x7FFu)) : (150u + (r3 & 0x1FFu));
@@ -394,7 +394,7 @@ public:
                     if (total_g > tuning::kBridgeThreshold && !((i == NodeGnd && j == NodeVcc) || (i == NodeVcc && j == NodeGnd))) {
                         total_g = std::clamp(total_g * 0.5f * (pad_mod[i] + pad_mod[j]), 0.0f, 1.0f);
                     }
-                    total_g = std::max(total_g, ghost_g[i][j]);
+                    total_g = std::max(total_g, xtalk_g[i][j]);
                     _conductance[i][j] = total_g;
                     _conductance[j][i] = total_g;
 
@@ -424,7 +424,7 @@ public:
                     if (total_g > tuning::kBridgeThreshold && !((i == NodeGnd && j == NodeVcc) || (i == NodeVcc && j == NodeGnd))) {
                         total_g = std::clamp(total_g * 0.5f * (pad_mod[i] + pad_mod[j]), 0.0f, 1.0f);
                     }
-                    total_g = std::min(1.0f, std::max(total_g, ghost_g[i][j]));
+                    total_g = std::min(1.0f, std::max(total_g, xtalk_g[i][j]));
                     _conductance[i][j] = total_g;
                     _conductance[j][i] = total_g;
 
@@ -458,7 +458,7 @@ public:
             if (eff_p > tuning::kTouchThreshold) {
                 eff_p = std::clamp(eff_p * pad_mod[i], tuning::kTouchThreshold + 0.01f, 1.0f);
             }
-            eff_p = std::max(eff_p, ghost_p[i]);
+            eff_p = std::max(eff_p, xtalk_p[i]);
             _pressures[i] = eff_p;
             sum_p += eff_p;
             if (eff_p > tuning::kTouchThreshold) {
@@ -555,10 +555,10 @@ public:
     inline uint8_t LiveTouchedCount() const { return _live_touched; }
     inline bool HasLatchedSnapshot() const { return _has_latched_snapshot; }
     inline float LatchedPressure(size_t i) const { return (i < kPhysicalNodes) ? _latched_pressures[i] : 0.0f; }
-    inline float GhostActivity() const {
+    inline float CrosstalkActivity() const {
         float max_g = 0.0f;
         for (size_t k = 0; k < 3; ++k) {
-            if (_ghosts[k].active && _ghosts[k].g > max_g) max_g = _ghosts[k].g;
+            if (_crosstalk[k].active && _crosstalk[k].g > max_g) max_g = _crosstalk[k].g;
         }
         return max_g;
     }
@@ -591,7 +591,7 @@ private:
     uint16_t _pad_dip_cd[kPhysicalNodes]{0};
     uint32_t _crackle_seed{0x9E3779B9u};
 
-    struct GhostBridge {
+    struct CrosstalkBridge {
         bool     active{false};
         uint8_t  stage{0}; // 0=attack, 1=hold, 2=release
         uint8_t  a{0};
@@ -605,7 +605,7 @@ private:
         uint32_t hold_ticks{0};
         uint32_t cooldown{0};
     };
-    GhostBridge _ghosts[3];
+    CrosstalkBridge _crosstalk[3];
 };
 
 } // namespace bends

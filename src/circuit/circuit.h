@@ -81,7 +81,7 @@ public:
 
         float vcc_pull  = _solver.Pull(NodeVcc);
         float g_vcc_gnd = _contacts.Conductance(NodeVcc, NodeGnd);
-        // Direct VCC-GND short only applies for 2-pad physical gestures (ignoring autonomous ghost bridges)
+        // Direct VCC-GND short only applies for 2-pad physical gestures (ignoring parasitic crosstalk bridges)
         float direct_short = (_contacts.LiveTouchedCount() <= 2) ? g_vcc_gnd : 0.0f;
         _rail.ProcessControl(frame.s37_vcc, total_load, vcc_pull, direct_short);
         vcc = _rail.EffectiveVcc();

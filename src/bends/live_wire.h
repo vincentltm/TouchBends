@@ -11,7 +11,7 @@ namespace bends {
 
 struct TouchAffordance {
     float pre{0.0f};  // Preamp stage (GND/AMP ground hum into in_combined)
-    float osc{0.0f};  // Master mix (OSC ghost radio bleed into tap_mix)
+    float osc{0.0f};  // Master mix (OSC radio bleed into tap_mix)
     float dly{0.0f};  // Delay stage
 };
 
@@ -36,8 +36,8 @@ public:
         _active_node = -1;
         _prev_alone_node = -1;
         _hum_phase = 0.0f;
-        _ghost_hp = 0.0f;
-        _ghost_lp = 0.0f;
+        _osc_bleed_hp = 0.0f;
+        _osc_bleed_lp = 0.0f;
         _env = 0.0f;
         _smooth_pre = 0.0f;
         _smooth_osc = 0.0f;
@@ -100,11 +100,11 @@ public:
             out.pre = hum * (0.0022f * p);
         } else if (_active_node == NodeOsc) {
             // OSC: Bandpassed bleed (750 Hz to 1800 Hz)
-            _ghost_hp += 0.095f * (live_osc - _ghost_hp);
-            float hp = live_osc - _ghost_hp;
-            _ghost_lp += 0.200f * (hp - _ghost_lp);
+            _osc_bleed_hp += 0.095f * (live_osc - _osc_bleed_hp);
+            float hp = live_osc - _osc_bleed_hp;
+            _osc_bleed_lp += 0.200f * (hp - _osc_bleed_lp);
             float drive_vol = 0.15f + 0.85f * state.s30_amp;
-            out.osc = _ghost_lp * (0.0035f * p * drive_vol);
+            out.osc = _osc_bleed_lp * (0.0035f * p * drive_vol);
         } else if (_active_node == NodeRst) {
             // RST: Stepping pulses into master mix tap
             _rst_phase += 190.0f * _inv_sr;
@@ -186,8 +186,8 @@ private:
     int8_t   _active_node{-1};
     int8_t   _prev_alone_node{-1};
     float    _hum_phase{0.0f};
-    float    _ghost_hp{0.0f};
-    float    _ghost_lp{0.0f};
+    float    _osc_bleed_hp{0.0f};
+    float    _osc_bleed_lp{0.0f};
     float    _env{0.0f};
 
     float    _smooth_pre{0.0f};

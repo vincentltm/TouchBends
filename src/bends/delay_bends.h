@@ -671,7 +671,6 @@ class ScatterController {
 public:
     void Reset() {
         _smooth_amount = 0.0f;
-        _ghost_held = false;
         _scatter_timer = 0;
         _rng = 0x5CA77E81u;
     }
@@ -697,20 +696,16 @@ public:
             if (ctx.vcc >= 0.45f) {
                 reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.20f), 0.94f);
                 reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.25f, 0.30f, 0.97f);
-                _ghost_held = false;
             } else {
                 // Starved rail: darker, woozier multi-tap memory
                 reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.22f, 0.15f, 0.95f);
                 reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.12f), 0.96f);
             }
-        } else {
-            _ghost_held = false;
         }
     }
 
 private:
     float    _smooth_amount{0.0f};
-    bool     _ghost_held{false};
     uint16_t _scatter_timer{0};
     uint32_t _rng{0x5CA77E81u};
 };
