@@ -94,6 +94,7 @@ public:
         state.overvolt = _rail.Overvoltage();
         state.floating_gnd = _rail.FloatingGnd();
         state.inrush_pitch = _rail.InrushPitch();
+        state.osc_drift = _rail.OscDrift();
         state.dynamic_motion = _contacts.DynamicMotion();
         state.digital_motion_ratio = _contacts.DigitalMotionRatio();
 

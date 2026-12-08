@@ -24,6 +24,10 @@ public:
         _gnd_wander = 0.0f;
         _hum_phase = 0.0f;
         _inrush_pitch = 1.0f;
+        _osc_drift = 1.0f;
+        _drift_phase_lo = 0.0f;
+        _drift_phase_hi = 0.0f;
+        _drift_walk = 0.0f;
         _was_off = false;
         _rng = 0x51A7BEEFu;
         _cached_ripple_scale = 0.0f;
@@ -136,6 +140,29 @@ public:
             if (_motorboat_pulse < 0.001f) _motorboat_pulse = 0.0f;
         }
 
+        // Subtle musical OSC pitch drift in opposite characters at low vs. high voltage:
+        // Clean dead-zone near center (raw ~0.36..0.66 -> osc_drift = 1.0)
+        float lo_amt = (raw < 0.36f) ? std::clamp((0.36f - raw) / 0.36f, 0.0f, 1.0f) : 0.0f;
+        float hi_amt = (raw > 0.66f) ? std::clamp((raw - 0.66f) / 0.34f, 0.0f, 1.0f) : 0.0f;
+        if (lo_amt > 0.001f) {
+            // Low VCC: slow, lazy battery-sag "wow" (0.45-0.9 Hz, max ~±3.2% = ~±55 cents)
+            _drift_phase_lo += (0.45f + 0.45f * lo_amt) * dt;
+            if (_drift_phase_lo >= 1.0f) _drift_phase_lo -= 1.0f;
+            _drift_walk = std::clamp(_drift_walk * 0.996f + rnd_bi * 0.004f * lo_amt, -1.0f, 1.0f);
+            float wow = std::sin(_drift_phase_lo * 6.2831853f) * 0.65f + _drift_walk * 0.35f;
+            _osc_drift = 1.0f + wow * (0.032f * lo_amt * lo_amt);
+        } else if (hi_amt > 0.001f) {
+            // High VCC: delicate, nervous thermal flutter (4.2-7.2 Hz, max ~±2.0% = ~±34 cents)
+            _drift_phase_hi += (4.2f + 3.0f * hi_amt) * dt;
+            if (_drift_phase_hi >= 1.0f) _drift_phase_hi -= 1.0f;
+            _drift_walk = std::clamp(_drift_walk * 0.985f + rnd_bi * 0.015f * hi_amt, -1.0f, 1.0f);
+            float flutter = std::sin(_drift_phase_hi * 6.2831853f) * 0.55f + _drift_walk * 0.45f;
+            _osc_drift = 1.0f + flutter * (0.020f * hi_amt * hi_amt);
+        } else {
+            _drift_walk *= 0.95f;
+            _osc_drift += 0.05f * (1.0f - _osc_drift);
+        }
+
         _cached_ripple_scale = (1.0f - _cap_voltage) * 0.45f + _overvolt * 0.08f;
         _cached_min_v = _cap_voltage * 0.50f;
     }
@@ -157,6 +184,7 @@ public:
     float Overvoltage() const    { return _overvolt; }
     float FloatingGnd() const    { return _floating_gnd; }
     float InrushPitch() const    { return _inrush_pitch; }
+    float OscDrift() const       { return _osc_drift; }
     float MotorboatPulse() const { return _motorboat_pulse; }
     bool  IsConducting() const   { return _is_conducting; }
 
@@ -169,6 +197,10 @@ private:
     float    _gnd_wander{0.0f};
     float    _hum_phase{0.0f};
     float    _inrush_pitch{1.0f};
+    float    _osc_drift{1.0f};
+    float    _drift_phase_lo{0.0f};
+    float    _drift_phase_hi{0.0f};
+    float    _drift_walk{0.0f};
     bool     _was_off{false};
     uint32_t _rng{0x51A7BEEFu};
     float    _cached_ripple_scale{0.0f};
