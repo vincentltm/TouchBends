@@ -102,16 +102,17 @@ public:
         }
         _was_looping = time_reg.has_loop;
 
-        // Short delay range (< 50ms): continuous per-sample slew
-        if (_target_samples < tuning::kKarplusMaxSamples && !time_reg.has_loop) {
+        // Short delay range (< 50ms): continuous per-sample slew (wait for any active crossfade to finish so crossing 1/3 never pops!)
+        if (_target_samples < tuning::kKarplusMaxSamples && !time_reg.has_loop && !_xfade_active) {
             if (_active_head != 0) {
                 _head_a = _head_b;
-                _karplus_d = _head_a;
                 _active_head = 0;
+            }
+            if (_karplus_inc == 0.0f) {
+                _karplus_d = _head_a;
             }
             _karplus_d += 0.12f * (_target_samples - _karplus_d);
             _karplus_inc = (_karplus_d - _head_a) * (1.0f / 64.0f);
-            _xfade_active = false;
             _xfade_progress = 0.0f;
         } else {
             _karplus_inc = 0.0f;
