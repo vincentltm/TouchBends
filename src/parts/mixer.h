@@ -25,7 +25,9 @@ public:
         _smooth_opto_r = 1.0f;
     }
 
-    inline void PrepareBlock(float mix_control, const MixerMods& mods) {
+    inline void PrepareBlock(float mix_control, const MixerMods& mods, float osc_freq_hz = 0.0f) {
+        // Smoothly morph OSC<->MIX from stereo optical tremolo (<25 Hz) into true bipolar audio-rate ring mod (>75 Hz)
+        _ring_mod_blend = std::clamp((osc_freq_hz - 25.0f) * (1.0f / 50.0f), 0.0f, 1.0f);
         float mix_wet = std::clamp(mix_control, 0.0f, 1.0f);
         mix_wet = std::max(mix_wet, std::min(1.0f, mods.wet_only));
 
@@ -145,15 +147,29 @@ public:
             mixed_r *= hole;
         }
 
-        // OSC <-> MIX bend: optical photocell tremolo & audio-rate AM sidebands
+        // OSC <-> MIX bend: stereo optical photocell tremolo (LFO) morphing into true bipolar ring mod (audio rate)
         if (__builtin_expect(std::abs(mods.tremolo) > 0.0005f || _smooth_opto_l < 0.999f || _smooth_opto_r < 0.999f, 0)) {
             float abs_t = std::min(1.0f, std::abs(mods.tremolo));
             float target_opto_l = 1.0f - 0.425f * (abs_t + mods.tremolo);
             float target_opto_r = 1.0f - 0.425f * (abs_t - mods.tremolo * 0.6f);
             _smooth_opto_l += 0.06f * (target_opto_l - _smooth_opto_l);
             _smooth_opto_r += 0.06f * (target_opto_r - _smooth_opto_r);
-            mixed_l *= _smooth_opto_l;
-            mixed_r *= _smooth_opto_r;
+
+            float trem_l = mixed_l * _smooth_opto_l;
+            float trem_r = mixed_r * _smooth_opto_r;
+
+            if (_ring_mod_blend > 0.001f) {
+                // True bipolar audio-rate ring modulation (mods.tremolo carries audio-rate Osc * depth)
+                float depth = std::min(1.0f, mods.tremolo_depth);
+                float carrier = std::clamp(mods.tremolo * 1.45f, -1.45f, 1.45f);
+                float rm_l = mixed_l * ((1.0f - depth) + carrier);
+                float rm_r = mixed_r * ((1.0f - depth) - carrier * 0.85f);
+                mixed_l = trem_l + _ring_mod_blend * (rm_l - trem_l);
+                mixed_r = trem_r + _ring_mod_blend * (rm_r - trem_r);
+            } else {
+                mixed_l = trem_l;
+                mixed_r = trem_r;
+            }
         }
 
         out_l = mixed_l;
@@ -176,6 +192,7 @@ private:
     float _dropout_phase{0.0f};
     float _smooth_opto_l{1.0f};
     float _smooth_opto_r{1.0f};
+    float _ring_mod_blend{0.0f};
 };
 
 } // namespace bends

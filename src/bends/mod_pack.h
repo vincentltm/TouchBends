@@ -15,6 +15,7 @@ struct PreampMods {
     float drive{0.0f};
     float bias{0.0f};
     float tremolo{0.0f};
+    float tremolo_depth{0.0f};
     float ring_mod{0.0f};
     float osc_voice{0.0f};
     float flt_loop{0.0f};
@@ -32,6 +33,7 @@ struct FilterMods {
 
 struct MixerMods {
     float tremolo{0.0f};
+    float tremolo_depth{0.0f};
     float filter_isolate{0.0f};
     float wet_only{0.0f};
     float drive{0.0f};

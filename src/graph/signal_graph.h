@@ -343,7 +343,7 @@ public:
         mmods.drive = amounts.Get(Slot::MixDrive);
         mmods.amp_direct = amounts.Get(Slot::MixAmpDirect);
         mmods.dropout = amounts.Get(Slot::MixDropout);
-        _mixer.PrepareBlock(state.s32_mix, mmods);
+        _mixer.PrepareBlock(state.s32_mix, mmods, _osc.BaseFreq());
 
         if (frame.tap_count_p10 != _prev_tap_count_p10) {
             _prev_tap_count_p10 = frame.tap_count_p10;
@@ -495,6 +495,7 @@ public:
         ctx.mmods.amp_direct = amounts.Get(Slot::MixAmpDirect);
         ctx.mmods.dropout = amounts.Get(Slot::MixDropout);
         ctx.mmods.tremolo = amounts.Get(Slot::MixTremolo);
+        ctx.mmods.tremolo_depth = amounts.Get(Slot::MixTremolo);
 
         float pump_depth = 0.0f;
         if (state.topology.voltage_pump) {
@@ -1048,10 +1049,12 @@ public:
         float flt_strike = _filter.PingEnv();
 
         for (size_t n = 0; n < size; ++n) {
-            if (__builtin_expect(ctx.has_any_mod, 0)) {
-                if ((n & 3) == 3 && ctx.has_mod_mix_trem) cached_mix_trem = matrix.Eval(kModMixTremolo, ctx.amt_mix_trem, _bus.sig_array);
+            // Full audio-rate evaluation for OSC<->MIX so high-speed OSC ring-mods cleanly without 12 kHz aliasing
+            if (__builtin_expect(ctx.has_mod_mix_trem, 0)) {
+                cached_mix_trem = matrix.Eval(kModMixTremolo, ctx.amt_mix_trem, _bus.sig_array);
             }
             mmods.tremolo = cached_mix_trem;
+            mmods.tremolo_depth = ctx.amt_mix_trem;
             float tap_out_osc_l = _buf_osc[n] * ctx.osc_out_gain;
             float tap_out_osc_r = (state.osc_mode == Oscillator::ModeRnd ? _buf_osc_r[n] : _buf_osc[n]) * ctx.osc_out_gain;
 
