@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/fast_math.h"
+#include "dsp/itcm.h"
 #include "dsp/filters.h"
 #include "bends/mod_pack.h"
 #include "circuit/health.h"
@@ -84,6 +85,11 @@ public:
         _cached_R_l = 0.707f; _cached_R_r = 0.707f;
         _cached_h_l = 0.5f; _cached_h_r = 0.5f;
         _cached_r2_g_l = 1.4f; _cached_r2_g_r = 1.4f;
+        _cached_v_rail_eff = 1.0f;
+        _cached_h_pos = 1.5f; _cached_h_neg = 1.5f;
+        _cached_inv_h_pos = 1.0f / 1.5f; _cached_inv_h_neg = 1.0f / 1.5f;
+        _cached_drive = 1.0f;
+        _flt_v_scale = 1.0f;
     }
 
     inline float PingEnv() const { return _ping_env; }
@@ -102,7 +108,7 @@ public:
         _ping_env = std::max(_ping_env, std::min(1.0f, safe * 4.0f));
     }
 
-    inline void PrepareBlock(float knob_flt, float node_pull, float touch_flt, float knob_amp = 0.5f,
+    BENDS_COLD void PrepareBlock(float knob_flt, float node_pull, float touch_flt, float knob_amp = 0.5f,
                              float v_rail_eff = 1.0f, float starve = 0.0f, float knob_clk = 1.0f,
                              const FilterMods& mods = {}, float override_cutoff_hz = 0.0f) {
         float flt_dc = std::clamp(knob_flt + node_pull * 0.20f, 0.0f, 1.0f);

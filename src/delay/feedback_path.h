@@ -36,6 +36,8 @@ public:
         _inc_alpha_r = 0.0f;
         _inc_alpha_hp = 0.0f;
         _larsen_howl = 0.0f;
+        _env_duck = 0.0f;
+        _duck_gain = 1.0f;
         _infinite_hold = false;
         _larsen_active = false;
         _larsen_bp_l.Reset();
@@ -104,7 +106,7 @@ public:
         _inc_cross = (_target_cross - _smooth_cross) * kRampStep;
     }
 
-    __attribute__((noinline)) Stereo Process(Stereo wet,
+    __attribute__((always_inline)) inline Stereo Process(Stereo wet,
                                                          float osc_sig,
                                                          const FeedbackRegisters& /*reg*/ = {},
                                                          float delay_knob_u = 0.5f,

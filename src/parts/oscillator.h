@@ -83,7 +83,7 @@ public:
         _snap_val = -0.16f;
     }
 
-    __attribute__((noinline)) void Tick(uint8_t mode, float v_rail_eff, float clk_vcc_sag,
+    __attribute__((always_inline)) inline void Tick(uint8_t mode, float v_rail_eff, float clk_vcc_sag,
                      float fm_input, const OscillatorMods& mods,
                      float& out_osc, float& out_ramp, float& out_reset_pulse, float& out_sub,
                      bool clk_beat, bool clk_square = false, float ext_audio = 0.0f) {

@@ -4,6 +4,7 @@
 #include "surface/frame.h"
 #include "circuit/contacts.h"
 #include "dsp/fast_math.h"
+#include "dsp/itcm.h"
 #include <cmath>
 #include <algorithm>
 
@@ -11,7 +12,7 @@ namespace bends {
 
 class MidiManager {
 public:
-    void Init() {
+    BENDS_COLD void Init() {
         daisy::MidiUsbHandler::Config cfg;
         cfg.transport_config.periph = daisy::MidiUsbTransport::Config::INTERNAL;
         cfg.transport_config.tx_retry_count = 0;
@@ -53,7 +54,7 @@ public:
     }
 
     // Called from the surface thread (~1 kHz)
-    void Process(ControlFrame& frame) {
+    BENDS_COLD void Process(ControlFrame& frame) {
         _midi.Listen();
 
         uint32_t now = daisy::System::GetNow();

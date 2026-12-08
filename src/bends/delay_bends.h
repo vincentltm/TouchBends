@@ -1295,7 +1295,7 @@ private:
 // =============================================================================
 class DelayBends {
 public:
-    void Reset() {
+    BENDS_COLD void Reset() {
         _freeze.Reset();
         _reverse.Reset();
         _brake.Reset();
@@ -1313,7 +1313,7 @@ public:
         _hit_cooldown = 0;
     }
 
-    void Update(const AmountBus& amounts,
+    BENDS_COLD void Update(const AmountBus& amounts,
                 bool is_frozen,
                 DelayRegisters& regs,
                 const DelayContext& ctx_in) {

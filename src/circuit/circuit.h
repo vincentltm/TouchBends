@@ -15,7 +15,7 @@ namespace bends {
 
 class Circuit {
 public:
-    void Init(float sample_rate) {
+    BENDS_COLD void Init(float sample_rate) {
         _contacts.Reset();
         _topology.Reset();
         _solver.Reset();
@@ -27,7 +27,7 @@ public:
         _fbk_wander = 0.0f;
     }
 
-    void Update(const ControlFrame& frame, float audio_envelope, BlockState& state, bool clk_beat, float clk_rate,
+    BENDS_COLD void Update(const ControlFrame& frame, float audio_envelope, BlockState& state, bool clk_beat, float clk_rate,
                 float osc_freq = 110.0f, float osc_phase = 0.0f, uint8_t osc_rnd_step = 0) {
         // Touch contact processing (with signal-driven adjacent crosstalk under starve/overvoltage)
         float prev_starve = std::clamp(1.0f - _rail.EffectiveVcc(), 0.0f, 1.0f);

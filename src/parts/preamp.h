@@ -230,7 +230,7 @@ public:
     float EffectiveDrive() const { return _cached_drive_eff; }
 
 private:
-    __attribute__((noinline)) float ProcessChannel(
+    __attribute__((always_inline)) inline float ProcessChannel(
         float ext_in, DcBlocker& dc_block, float& slew_state,
         float blend_rm, float rm_carrier,
         float osc_in, float common_bias,
@@ -292,35 +292,36 @@ private:
             }
         }
 
-        // Overvoltage glitch window (> 0.72 VCC): op-amp rail foldback + CMOS heterodyne birdies + ESD arc crackle
+        // Overvoltage glitch window (> 0.80 VCC): cold-path helper (never duplicated L/R, zero cost on nominal rail)
         if (__builtin_expect(_cached_over_glitch > 0.01f, 0)) {
-            float g = _cached_over_glitch;
-            // 1) Op-amp rail phase inversion / metallic foldback on hot peaks
-            float amag = std::abs(sat);
-            if (amag > _cached_fold_th) {
-                float excess = amag - _cached_fold_th;
-                float folded = _cached_fold_th - excess * (1.3f + 1.1f * g);
-                sat = (sat >= 0.0f) ? folded : -folded;
-            }
-            // 2) Over-sped CMOS clock heterodyne whine ("birdies") beating against loud audio
-            _het_phase += (3400.0f + 2600.0f * g + amag * 1400.0f) * _inv_sample_rate;
-            if (_het_phase >= 1.0f) _het_phase -= 1.0f;
-            float het = (_het_phase < 0.5f) ? 1.0f : -1.0f;
-            sat += sat * het * (0.18f * g * g);
-            // 3) Transient-triggered ESD diode arc crackle
-            if (amag > 0.25f) {
-                _arc_rng ^= _arc_rng << 13;
-                _arc_rng ^= _arc_rng >> 17;
-                _arc_rng ^= _arc_rng << 5;
-                if ((_arc_rng & 0xFFFu) < static_cast<uint32_t>(14.0f * g * g)) {
-                    float spike = (static_cast<float>(static_cast<int32_t>(_arc_rng)) * (1.0f / 2147483648.0f));
-                    sat += spike * (0.38f * g);
-                }
-            }
+            ApplyOvervoltGlitch(sat);
         }
 
         float out = sat * eff_out_vol;
         return dc_block.Process(out);
+    }
+
+    __attribute__((noinline)) void ApplyOvervoltGlitch(float& sat) {
+        float g = _cached_over_glitch;
+        float amag = std::abs(sat);
+        if (amag > _cached_fold_th) {
+            float excess = amag - _cached_fold_th;
+            float folded = _cached_fold_th - excess * (1.3f + 1.1f * g);
+            sat = (sat >= 0.0f) ? folded : -folded;
+        }
+        _het_phase += (3400.0f + 2600.0f * g + amag * 1400.0f) * _inv_sample_rate;
+        if (_het_phase >= 1.0f) _het_phase -= 1.0f;
+        float het = (_het_phase < 0.5f) ? 1.0f : -1.0f;
+        sat += sat * het * (0.18f * g * g);
+        if (amag > 0.25f) {
+            _arc_rng ^= _arc_rng << 13;
+            _arc_rng ^= _arc_rng >> 17;
+            _arc_rng ^= _arc_rng << 5;
+            if ((_arc_rng & 0xFFFu) < static_cast<uint32_t>(14.0f * g * g)) {
+                float spike = static_cast<float>(static_cast<int32_t>(_arc_rng)) * (1.0f / 2147483648.0f);
+                sat += spike * (0.38f * g);
+            }
+        }
     }
 
     float _sample_rate{48000.0f};

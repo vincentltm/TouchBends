@@ -1,3 +1,4 @@
+#include <cstring>
 #include "daisy_seed.h"
 #include "surface/touch.h"
 #ifndef RUN_PERF_TEST
@@ -45,6 +46,8 @@ int main(void) {
     hw.SetAudioBlockSize(64);
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
 
+    // Zero DTCMRAM instrument storage (startup does not zero .dtcmram_bss) before Init()
+    std::memset(g_instrument_storage, 0, sizeof(g_instrument_storage));
     touch.Init(hw);
     instrument.Init(hw.AudioSampleRate(), g_sdram_delay_buffer);
 

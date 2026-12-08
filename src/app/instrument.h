@@ -17,7 +17,7 @@ namespace bends {
 
 class Instrument {
 public:
-    void Init(float sample_rate, Stereo* delay_buf, bool enable_usb_midi = true) {
+    BENDS_COLD void Init(float sample_rate, Stereo* delay_buf, bool enable_usb_midi = true) {
         _sample_rate = sample_rate;
         _circuit.Init(sample_rate);
         _graph.Init(sample_rate, delay_buf);
@@ -43,7 +43,7 @@ public:
     }
 
     // Called from main() while(1) loop (~1 kHz, runs I2C without blocking audio)
-    void ProcessSurface(synthux::Touch& touch, bool new_scan) {
+    BENDS_COLD void ProcessSurface(synthux::Touch& touch, bool new_scan) {
         (void)new_scan;
         _last_surface_tick = daisy::System::GetNow();
         ControlFrame& frame = _frame_buffer.BeginWrite();

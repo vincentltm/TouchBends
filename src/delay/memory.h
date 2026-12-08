@@ -59,7 +59,7 @@ public:
     inline float WritePos() const { return static_cast<float>(_write_idx) + _write_frac; }
     inline bool IsClearing() const { return _clearing; }
 
-    __attribute__((noinline)) void Write(Stereo s, bool write_enable, float rot_depth, float speed = 1.0f) {
+    __attribute__((always_inline)) inline void Write(Stereo s, bool write_enable, float rot_depth, float speed = 1.0f) {
         if (!_buffer || _clearing) return;
         s.l = std::clamp(s.l, -4.0f, 4.0f);
         s.r = std::clamp(s.r, -4.0f, 4.0f);

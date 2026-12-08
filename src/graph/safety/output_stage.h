@@ -29,6 +29,8 @@ public:
         _lp_warm_state_r = 0.0f;
         _harsh_env = 0.0f;
         _lim_gain = 1.0f;
+        _cached_target_g = 1.0f;
+        _sputter_rng = 0xACE1u;
         _crashing = false;
         _crash_len = 64;
         _crash_idx = 0;

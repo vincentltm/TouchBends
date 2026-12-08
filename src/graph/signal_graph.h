@@ -58,7 +58,7 @@ class SignalGraph {
 public:
     RenderProfile last_profile;
 
-    void Init(float sample_rate, Stereo* sdram_delay_buf) {
+    BENDS_COLD void Init(float sample_rate, Stereo* sdram_delay_buf) {
         _sample_rate = sample_rate;
         _input.Init(sample_rate);
         _output.Init(sample_rate);
@@ -101,7 +101,7 @@ public:
         }
     }
 
-    void Reset() {
+    BENDS_COLD void Reset() {
         _input.Init(_sample_rate);
         _output.Reset();
         _delay.Clear();
@@ -140,7 +140,7 @@ public:
         _delay.ServiceIncrementalClear(chunk_size);
     }
 
-    __attribute__((noinline)) void PrepareBlock(BlockState& state, const AmountBus& amounts, const ControlFrame& frame) {
+    BENDS_COLD void PrepareBlock(BlockState& state, const AmountBus& amounts, const ControlFrame& frame) {
         // Submodule block-rate preparation
         float overclock = amounts.Get(Slot::ClkOverclock);
         if (state.topology.clock_siren) {
@@ -456,7 +456,7 @@ public:
         float inc_dly_clk_fm{0.0f};
     };
 
-    __attribute__((noinline)) void PrecomputeRenderContext(
+    BENDS_COLD void PrecomputeRenderContext(
         BlockState& state,
         const AmountBus& amounts,
         const ModMatrix& matrix,

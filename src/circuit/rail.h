@@ -3,6 +3,7 @@
 #include "circuit/nodes.h"
 #include "circuit/health.h"
 #include "dsp/fast_math.h"
+#include "dsp/itcm.h"
 #include <cmath>
 #include <algorithm>
 
@@ -37,7 +38,7 @@ public:
     }
 
     // Call at control rate (~750 Hz)
-    __attribute__((noinline)) void ProcessControl(float fader_pos, float external_load, float network_vcc_pull, float direct_gnd_short = 0.0f) {
+    BENDS_COLD void ProcessControl(float fader_pos, float external_load, float network_vcc_pull, float direct_gnd_short = 0.0f) {
         float raw = std::clamp(Sanitize(fader_pos, 0.5f), 0.0f, 1.0f);
         // Center-neutral VCC fader:
         //   0.50 = nominal clean 9V (fader_vcc = 1.0, overvolt = 0.0)

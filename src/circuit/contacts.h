@@ -4,6 +4,7 @@
 #include "surface/frame.h"
 #include "tuning/tuning.h"
 #include "dsp/fast_math.h"
+#include "dsp/itcm.h"
 #include <cmath>
 #include <algorithm>
 
@@ -59,7 +60,7 @@ public:
     }
 
     // Process touch surface contacts at block rate (750 Hz)
-    __attribute__((noinline)) void Process(const ControlFrame& frame, float bend_depth = 1.0f, float starve = 0.0f, float overvolt = 0.0f, float audio_env = 0.0f) {
+    BENDS_COLD void Process(const ControlFrame& frame, float bend_depth = 1.0f, float starve = 0.0f, float overvolt = 0.0f, float audio_env = 0.0f) {
         float sum_p = 0.0f;
         float sum_g = 0.0f;
 

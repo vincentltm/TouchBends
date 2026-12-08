@@ -154,90 +154,26 @@ public:
         _lp_hiss += (white - _lp_hiss) * 0.14f;
 
         float rail_vibe_audio = 0.0f;
-        if (lo_vibe > 0.001f) {
-            // Subtle, sparse dying-battery texture: whisper-soft 50 Hz floor + rare irregular crackle/thumps
+        if (lo_vibe > 0.001f || hi_vibe > 0.001f) {
+            float amt = (lo_vibe > 0.001f) ? lo_vibe : (hi_vibe * hi_vibe);
+            // Barely-there 50 Hz (undervolt) or 100 Hz (overvolt) floor + faint hiss
+            float floor_hum = FastSin((lo_vibe > 0.001f) ? _phase : (_phase * 2.0f)) * (0.004f * amt);
+            float floor_hiss = _lp_hiss * (0.003f * amt);
+            // Sparse, non-repetitive random pops / soft thumps (~0.4..2.5s apart)
             if (_vibe_timer > 0) {
                 _vibe_timer--;
             } else {
-                // Random gap ~0.45s..2.6s (never rhythmic/repetitive)
-                uint32_t span = static_cast<uint32_t>(105000.0f - lo_vibe * 55000.0f);
-                _vibe_timer = 21600u + (_crackle_rng % span);
-                if ((_crackle_rng & 3u) == 0u) {
-                    // Rare soft low-mid cap thump
-                    _mb_env = (0.008f + 0.010f * lo_vibe) * (0.5f + 0.5f * std::abs(white));
-                    _mb_tone_phase = 0.0f;
-                } else {
-                    // Soft dry battery crackle tick
-                    _arc_env = (0.007f + 0.011f * lo_vibe) * (0.4f + 0.6f * std::abs(white));
-                    _arc_sign = (_crackle_rng & 0x10000u) ? 1.0f : -1.0f;
-                    _whine_drift = 0.0f;
-                }
-            }
-            float mb_sig = 0.0f;
-            if (_mb_env > 0.0001f) {
-                _mb_tone_phase += 72.0f * kTwoPi * (1.0f / 48000.0f);
-                if (_mb_tone_phase >= kTwoPi) _mb_tone_phase -= kTwoPi;
-                mb_sig = FastSin(_mb_tone_phase) * _mb_env;
-                _mb_env *= 0.9975f;
-            }
-            float tick_sig = 0.0f;
-            if (_arc_env > 0.0001f) {
-                tick_sig = (_arc_sign * 0.6f + white * 0.4f) * _arc_env;
-                _arc_env *= 0.92f;
-            }
-            float gnd_float_hum = FastSin(_phase) * (0.0045f * lo_vibe);
-            float warm_hiss = _lp_hiss * (0.0035f * lo_vibe);
-            rail_vibe_audio += mb_sig + tick_sig + gnd_float_hum + warm_hiss;
-        }
-
-        if (hi_vibe > 0.001f) {
-            float o2 = hi_vibe * hi_vibe;
-            // Barely-there warm 100 Hz floor + faint hiss
-            float tx_buzz = FastSin(_phase * 2.0f) * (0.003f * o2);
-            float thermal = _lp_hiss * (0.0025f * o2);
-
-            // Sparse, subtle random overvoltage dust: soft ESD ticks, faint cap sizzle, rare tiny blip
-            if (_vibe_timer > 0) {
-                _vibe_timer--;
-            } else {
-                // Random gap ~0.35s..2.4s (organic, non-repetitive)
-                uint32_t span = static_cast<uint32_t>(98000.0f - o2 * 52000.0f);
-                _vibe_timer = 16800u + (_crackle_rng % span);
-                uint32_t kind = (_crackle_rng >> 16) & 3u;
+                uint32_t span = static_cast<uint32_t>(100000.0f - amt * 52000.0f);
+                _vibe_timer = 18000u + (_crackle_rng % span);
+                _arc_env = (0.009f + 0.013f * amt) * (0.4f + 0.6f * std::abs(white));
                 _arc_sign = (_crackle_rng & 0x10000u) ? 1.0f : -1.0f;
-                if (kind == 0u || kind == 1u) {
-                    // Delicate dry static tick (1-2ms)
-                    _arc_env = (0.010f + 0.014f * hi_vibe) * (0.4f + 0.6f * std::abs(white));
-                    _whine_drift = 0.0f;
-                } else if (kind == 2u) {
-                    // Subtle short crackle sizzle (5-10ms)
-                    _arc_env = (0.008f + 0.011f * hi_vibe) * (0.4f + 0.6f * std::abs(white));
-                    _whine_drift = 1.0f;
-                } else {
-                    // Rare, quiet tiny CMOS micro-blip (4-8ms)
-                    _arc_env = (0.007f + 0.010f * hi_vibe) * (0.4f + 0.6f * std::abs(white));
-                    _whine_drift = 2.0f;
-                    _whine_phase = 0.0f;
-                    _mb_tone_phase = (700.0f + static_cast<float>((_crackle_rng >> 8) & 0x3FFu) * 1.6f) * kTwoPi * (1.0f / 48000.0f);
-                }
             }
-            float arc_sig = 0.0f;
+            float pop_sig = 0.0f;
             if (_arc_env > 0.0001f) {
-                if (_whine_drift < 0.5f) {
-                    arc_sig = (_arc_sign * 0.70f + white * 0.30f) * _arc_env;
-                    _arc_env *= 0.89f;
-                } else if (_whine_drift < 1.5f) {
-                    arc_sig = (white * 0.55f + _crackle_filter * 0.75f) * _arc_env;
-                    _arc_env *= 0.992f;
-                } else {
-                    _whine_phase += _mb_tone_phase;
-                    if (_whine_phase >= kTwoPi) _whine_phase -= kTwoPi;
-                    _mb_tone_phase *= 0.9990f;
-                    arc_sig = FastSin(_whine_phase) * _arc_env;
-                    _arc_env *= 0.990f;
-                }
+                pop_sig = (_arc_sign * 0.65f + white * 0.35f) * _arc_env;
+                _arc_env *= (lo_vibe > 0.001f) ? 0.94f : 0.90f;
             }
-            rail_vibe_audio += tx_buzz + thermal + arc_sig;
+            rail_vibe_audio = floor_hum + floor_hiss + pop_sig;
         }
 
         // Duck idle voltage artifacts gently underneath incoming audio so they breathe in the quiet gaps

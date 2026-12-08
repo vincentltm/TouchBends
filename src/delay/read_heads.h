@@ -6,6 +6,7 @@
 #include "delay/memory.h"
 #include "delay/registers.h"
 #include "tuning/tuning.h"
+#include "dsp/itcm.h"
 
 namespace bends {
 
@@ -54,7 +55,7 @@ public:
         _target_samples = std::clamp(target, tuning::kMinDelaySamples, static_cast<float>(DelayMemory::kSize - 2));
     }
 
-    void PrepareBlock(const TimeRegisters& time_reg, float target_samples, float read_speed = 1.0f) {
+    BENDS_COLD void PrepareBlock(const TimeRegisters& time_reg, float target_samples, float read_speed = 1.0f) {
         _target_samples = std::clamp(target_samples, tuning::kMinDelaySamples, static_cast<float>(DelayMemory::kSize - 2));
 
         if (!_initialized) {
@@ -207,7 +208,7 @@ public:
         _cached_haas_offset = _smooth_split * 576.0f;
     }
 
-    void Jump(float target_samples, uint16_t fade_samples = tuning::kXfadeSamples, float loop_len = 0.0f) {
+    BENDS_COLD void Jump(float target_samples, uint16_t fade_samples = tuning::kXfadeSamples, float loop_len = 0.0f) {
         float tgt = std::clamp(target_samples, 0.0f, static_cast<float>(DelayMemory::kSize - 2));
         _target_samples = tgt;
         fade_samples = std::max<uint16_t>(192, fade_samples);
@@ -295,10 +296,10 @@ public:
         return w;
     }
 
-    __attribute__((noinline)) Stereo Process(const DelayMemory& mem,
-                                             float read_speed,
-                                             float mod_offset,
-                                             const TimeRegisters& time_reg) {
+    __attribute__((always_inline)) inline Stereo Process(const DelayMemory& mem,
+                                                         float read_speed,
+                                                         float mod_offset,
+                                                         const TimeRegisters& time_reg) {
         // Anti-crackle capacitive lag filter on head modulation (tracks audio-rate sweeps smoothly)
         constexpr float kModSlew = 0.08f;
         _smooth_mod += kModSlew * (mod_offset - _smooth_mod);

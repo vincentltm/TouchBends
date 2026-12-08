@@ -50,7 +50,7 @@ public:
         return out;
     }
 
-    __attribute__((noinline)) Stereo Process(Stereo in,
+    __attribute__((always_inline)) inline Stereo Process(Stereo in,
                                                          float clock_speed,
                                                          const DataRegisters& data,
                                                          bool enable_r2r = true) {
