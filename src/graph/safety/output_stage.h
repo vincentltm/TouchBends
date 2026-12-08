@@ -75,8 +75,10 @@ public:
             _crash_inv_blend = 1.0f;
         }
 
-        // Precompute master mute gain: OUT <-> GND is a hard master ground shunt (silence)
-        if (master_mute_amt > 0.015f || touch_out_gnd) {
+        // Precompute master mute gain: OUT <-> GND acts as a progressive ground shunt (smooth dim -> full mute on firm press)
+        if (master_mute_amt > 0.015f) {
+            _target_mute_gain = std::clamp(1.0f - master_mute_amt * 1.18f, 0.0f, 1.0f);
+        } else if (touch_out_gnd) {
             _target_mute_gain = 0.0f;
         } else {
             _target_mute_gain = 1.0f;

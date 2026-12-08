@@ -513,7 +513,7 @@ public:
 
         ctx.mic_boost = 1.0f + amounts.Get(Slot::MicBoost) * 3.5f;
         ctx.pre_mute = amounts.Get(Slot::PreampMute);
-        ctx.pre_mute_factor = (ctx.pre_mute > 0.02f) ? std::max(0.0f, 1.0f - ctx.pre_mute * 1.25f) : 1.0f;
+        ctx.pre_mute_factor = (ctx.pre_mute > 0.02f) ? std::max(0.0f, 1.0f - ctx.pre_mute * 1.05f) : 1.0f;
 
         ctx.clk_amp_bleed_boost = 0.0f;
         if (state.g_clk_amp > 0.008f) ctx.clk_amp_bleed_boost = state.g_clk_amp;

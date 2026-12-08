@@ -89,9 +89,10 @@ public:
     inline float PingEnv() const { return _ping_env; }
 
     void TriggerPing(float strength) {
-        _exciter.Trigger(strength);
-        _ping_env = std::clamp(strength, 0.40f, 1.20f);
-        _pitch_dive = 1.0f;
+        float s = std::clamp(strength, 0.02f, 1.20f);
+        _exciter.Trigger(s);
+        _ping_env = s;
+        _pitch_dive = std::clamp(s, 0.15f, 1.0f);
     }
 
     inline void InjectSawPing(float amount) {
