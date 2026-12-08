@@ -26,7 +26,7 @@ struct DelayContext {
     bool     pendulum_slice{false};
     bool     is_latched{false};
     float    in_env{0.0f};
-    float    in_transient{0.0f};
+    bool     in_hit{false};
     float    brake_amount{0.0f};
     float    knob_clk{0.5f};
     float    clk_rate{1.0f};
@@ -474,7 +474,7 @@ public:
             if (_retrigger_timer > 0) _retrigger_timer--;
 
             bool is_beat = ctx.clk_beat && (_retrigger_timer == 0);
-            bool is_transient = (!is_osc_stutter && ctx.in_transient > 0.24f && _retrigger_timer == 0);
+            bool is_transient = (!is_osc_stutter && ctx.in_hit && _retrigger_timer == 0);
             _prev_phase = ctx.osc_phase;
 
             if (is_transient) {
@@ -661,9 +661,9 @@ public:
                 reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.40f, 0.05f, 0.95f);
                 reg.feedback.tone_hp = std::min(reg.feedback.tone_hp + _smooth_amount * 0.25f, 0.40f);
 
-                // Address scatter micro-jumps on firm presses (> 0.35 pressure), accelerated by IN transients
-                if (_smooth_amount > 0.35f) {
-                    if (ctx.in_transient > 0.30f && _scatter_timer > 4) {
+                // Address scatter micro-jumps on firm presses (> 0.40 pressure), snapped cleanly on single IN hits
+                if (_smooth_amount > 0.40f) {
+                    if (ctx.in_hit) {
                         _scatter_timer = 0;
                     }
                     if (_scatter_timer > 0) {
@@ -780,7 +780,7 @@ public:
             _repeat_cnt++;
             uint16_t blocks_per_repeat = static_cast<uint16_t>(_smooth_len * (1.0f / 64.0f));
             if (blocks_per_repeat < 8) blocks_per_repeat = 8;
-            bool transient_skip = (ctx.in_transient > 0.28f && _repeat_cnt >= 14);
+            bool transient_skip = (ctx.in_hit && _repeat_cnt >= 14);
             if (_repeat_cnt >= blocks_per_repeat * _target_repeats || transient_skip) {
                 _repeat_cnt = 0;
                 _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
@@ -1155,8 +1155,8 @@ public:
             // Stereo channel offset
             reg.time.stereo_split = std::max(reg.time.stereo_split, amt * (0.35f + fbk_knob * 0.55f));
 
-            // Granular address offsets (IN transients snap a fresh harmonic jump on the hit):
-            if (ctx.in_transient > 0.28f && _scatter_timer > 6) {
+            // Granular address offsets (single-edge IN hit snaps a fresh harmonic jump on the beat):
+            if (ctx.in_hit) {
                 _scatter_timer = 0;
             }
             if (_scatter_timer > 0) {
@@ -1241,10 +1241,17 @@ public:
                 bool is_frozen,
                 DelayRegisters& regs,
                 const DelayContext& ctx_in) {
-        // Compute fast pitch-locked input transient detector (fast in_env vs slow baseline)
+        // Compute rising-edge, cooldown-gated input hit pulse (~90ms re-arm so each transient fires once)
         _env_slow += ((ctx_in.in_env > _env_slow) ? 0.015f : 0.04f) * (ctx_in.in_env - _env_slow);
+        float transient = std::clamp((ctx_in.in_env - _env_slow) * 3.5f, 0.0f, 1.0f);
+        if (_hit_cooldown > 0) _hit_cooldown--;
+        bool hit = false;
+        if (transient > 0.28f && _hit_cooldown == 0) {
+            hit = true;
+            _hit_cooldown = 68; // ~90ms @ 750 Hz block rate
+        }
         DelayContext ctx = ctx_in;
-        ctx.in_transient = std::clamp((ctx.in_env - _env_slow) * 3.5f, 0.0f, 1.0f);
+        ctx.in_hit = hit;
 
         _freeze.Update(is_frozen, regs, ctx);
         _reverse.Update(amounts.Get(Slot::DlyReverse), regs, ctx);
@@ -1308,6 +1315,7 @@ private:
     FbkGlitchController   _fbk_glitch;
     HealthController      _health;
     float                 _env_slow{0.0f};
+    uint16_t              _hit_cooldown{0};
 };
 
 } // namespace bends
