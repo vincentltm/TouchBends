@@ -167,7 +167,8 @@ public:
                 _clock.PrepareBlockHz(_clock.Rate() * brake_factor);
             }
         }
-        state.delay_regs.clock.rate *= (1.0f + overclock * 0.50f);
+        float vcc_clk_mult = (0.35f + 0.65f * state.vcc) * state.inrush_pitch * (1.0f + state.overvolt * 0.45f) * (1.0f + state.floating_gnd * 0.22f);
+        state.delay_regs.clock.rate *= (1.0f + overclock * 0.50f) * std::clamp(vcc_clk_mult, 0.08f, 2.0f);
 
         if (state.topology.lissajous_cloud) {
             state.delay_regs.feedback.crossfeed = std::max(state.delay_regs.feedback.crossfeed, 0.70f);
@@ -329,7 +330,7 @@ public:
         _input.PrepareBlock(state.s30_amp);
 
         _preamp.PrepareBlock(state.s30_amp, state.pull[NodeAmp], state.vcc, state.starve,
-                             state.pressures[NodeAmp], 0.0f, amounts.Get(Slot::PreampBias));
+                             state.pressures[NodeAmp], 0.0f, amounts.Get(Slot::PreampBias), state.overvolt);
 
         _output.PrepareBlock(state.vcc,
                              amounts.Get(Slot::MasterCrash),
@@ -456,7 +457,7 @@ public:
         const ControlFrame& frame,
         size_t size,
         RenderContext& ctx) {
-        ctx.osc_vcc_sag = mappings::OscVccSag(state.vcc) * state.inrush_pitch * (1.0f + state.overvolt * 0.14f);
+        ctx.osc_vcc_sag = mappings::OscVccSag(state.vcc) * state.inrush_pitch * (1.0f + state.overvolt * 0.45f) * (1.0f + state.floating_gnd * 0.16f);
         ctx.base_fbk_gain = state.delay_regs.feedback.gain;
 
         float g_osc_amp_target = amounts.Get(Slot::AmpOscVoice);
@@ -482,8 +483,8 @@ public:
         ctx.omods_base.rungler_lock = amounts.Get(Slot::OscRunglerLock);
         ctx.omods_base.sync = amounts.Get(Slot::OscSync);
 
-        ctx.pmods_base.drive = amounts.Get(Slot::PreampDrive) + (state.topology.intermod_loop ? 0.85f : 0.0f) + state.overvolt * 0.45f;
-        ctx.pmods_base.bias = amounts.Get(Slot::PreampBias) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.16f : 0.0f) + state.floating_gnd * 0.55f;
+        ctx.pmods_base.drive = amounts.Get(Slot::PreampDrive) + (state.topology.intermod_loop ? 0.85f : 0.0f) + state.overvolt * 1.45f;
+        ctx.pmods_base.bias = amounts.Get(Slot::PreampBias) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.16f : 0.0f) + state.floating_gnd * 0.95f;
         ctx.pmods_base.osc_voice = amounts.Get(Slot::AmpOscVoice);
         ctx.pmods_base.flt_loop = amounts.Get(Slot::AmpFltLoop);
         ctx.pmods_base.fbk_loop = amounts.Get(Slot::AmpFbkLoop);
@@ -801,7 +802,7 @@ public:
         t_stage = DWT->CYCCNT;
         for (size_t n = 0; n < size; ++n) {
             if ((n & 3) == 0) {
-                osc_vcc_sag = mappings::OscVccSag(_buf_rail_vcc[n]);
+                osc_vcc_sag = mappings::OscVccSag(_buf_rail_vcc[n]) * state.inrush_pitch * (1.0f + state.overvolt * 0.45f) * (1.0f + state.floating_gnd * 0.16f);
                 if (__builtin_expect(ctx.has_any_mod, 0)) {
                     if (ctx.has_mod_osc_fm) cached_osc_fm = matrix.Eval(kModOscFm, ctx.amt_osc_fm, _bus.sig_array);
                 }

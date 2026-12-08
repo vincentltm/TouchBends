@@ -41,7 +41,7 @@ public:
         //   0.50 -> 1.00 = overvoltage / overclocked rail (9V -> 18V+)
         float u_starve = std::clamp(raw * 2.0f, 0.0f, 1.0f);
         _overvolt = (raw > 0.52f) ? std::clamp((raw - 0.52f) / 0.48f, 0.0f, 1.0f) : 0.0f;
-        _fader_vcc = (u_starve <= 0.02f) ? 0.0f : (u_starve * (0.75f + 0.25f * u_starve));
+        _fader_vcc = (u_starve <= 0.02f) ? 0.0f : (u_starve * u_starve * (0.65f + 0.35f * u_starve));
         external_load = Sanitize(external_load, 0.0f);
         network_vcc_pull = Sanitize(network_vcc_pull, 0.0f);
         direct_gnd_short = std::clamp(Sanitize(direct_gnd_short, 0.0f), 0.0f, 1.0f);

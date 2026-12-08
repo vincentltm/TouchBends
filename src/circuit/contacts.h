@@ -49,13 +49,13 @@ public:
             _sweat_drift[i] = 0.0f;
         }
         _crackle_seed = 0x9E3779B9u;
-        for (size_t k = 0; k < 2; ++k) {
+        for (size_t k = 0; k < 3; ++k) {
             _ghosts[k] = GhostBridge{};
         }
     }
 
     // Process touch surface contacts at block rate (750 Hz)
-    void Process(const ControlFrame& frame, float bend_depth = 1.0f, float starve = 0.0f, float overvolt = 0.0f) {
+    void Process(const ControlFrame& frame, float bend_depth = 1.0f, float starve = 0.0f, float overvolt = 0.0f, float audio_env = 0.0f) {
         float sum_p = 0.0f;
         float sum_g = 0.0f;
 
@@ -133,23 +133,24 @@ public:
             }
         }
 
-        // 1b. Autonomous parasitic crosstalk / ghost bridges under extreme starve or overvoltage
-        // Clean dead-zone near center VCC (starve <= 0.35 && overvolt <= 0.40) -> zero ghosting.
+        // 1b. Transient-driven parasitic crosstalk between physically adjacent pads (never fires in silence!)
+        // Clean dead-zone near center VCC (starve <= 0.25 && overvolt <= 0.35) -> zero crosstalk.
         {
-            const bool starve_ghost = (starve > 0.35f);
-            const bool over_ghost = (overvolt > 0.40f);
+            const bool starve_ghost = (starve > 0.25f);
+            const bool over_ghost = (overvolt > 0.35f);
             const float intensity = starve_ghost
-                ? std::clamp((starve - 0.35f) / 0.65f, 0.0f, 1.0f)
-                : (over_ghost ? std::clamp((overvolt - 0.40f) / 0.60f, 0.0f, 1.0f) : 0.0f);
+                ? std::clamp((starve - 0.25f) / 0.75f, 0.0f, 1.0f)
+                : (over_ghost ? std::clamp((overvolt - 0.35f) / 0.65f, 0.0f, 1.0f) : 0.0f);
 
-            // Safe musical pools (never RST + GND so frozen memory is never randomly wiped)
-            static constexpr uint8_t kStarvePairs[8][2] = {
-                {NodeClk, NodeGnd}, {NodeDly, NodeGnd}, {NodeOsc, NodeFlt}, {NodeFlt, NodeAmp},
-                {NodeOsc, NodeClk}, {NodeDly, NodeFbk}, {NodeOsc, NodeAmp}, {NodeMix, NodeFlt},
+            // Only physically adjacent pad pairs (never RST + GND)
+            static constexpr uint8_t kAdjStarve[8][2] = {
+                {NodeOsc, NodeFlt}, {NodeFlt, NodeAmp}, {NodeFlt, NodeGnd}, {NodeDly, NodeGnd},
+                {NodeDly, NodeFbk}, {NodeClk, NodeDly}, {NodeMix, NodeFlt}, {NodeAmp, NodeGnd},
             };
-            static constexpr uint8_t kOverPairs[7][2] = {
-                {NodeDly, NodeVcc}, {NodeOsc, NodeClk}, {NodeVcc, NodeAmp}, {NodeDly, NodeFbk},
-                {NodeOsc, NodeDly}, {NodeClk, NodeDly}, {NodeOut, NodeClk},
+            // High-voltage beat-breaking delay/clock glitch pool (DLY+GND skips, CLK+DLY stutter, DLY+FBK micro-loops, DLY+VCC scatter, CLK+RST reverse blips)
+            static constexpr uint8_t kAdjOver[8][2] = {
+                {NodeDly, NodeGnd}, {NodeClk, NodeDly}, {NodeDly, NodeFbk}, {NodeDly, NodeVcc},
+                {NodeClk, NodeRst}, {NodeFbk, NodeVcc}, {NodeOsc, NodeDly}, {NodeClk, NodeGnd},
             };
 
             auto next_rand = [&]() -> uint32_t {
@@ -159,22 +160,42 @@ public:
                 return _crackle_seed;
             };
 
-            for (size_t k = 0; k < 2; ++k) {
+            // Transients strongly trigger glitches, with a gentle baseline pulse so beats break up organically
+            const float sig_drive = std::clamp(0.22f + audio_env * 2.8f, 0.0f, 1.0f);
+
+            for (size_t k = 0; k < 3; ++k) {
                 GhostBridge& gb = _ghosts[k];
                 if (gb.active) {
-                    if (gb.phase < 0.5f) {
-                        gb.phase += gb.rise_rate;
-                    } else {
-                        gb.phase += gb.fall_rate;
+                    if (intensity <= 0.001f) {
+                        gb.stage = 2; // smooth release when VCC returns to neutral
                     }
-                    if (gb.phase >= 1.0f || intensity <= 0.001f) {
-                        gb.active = false;
-                        gb.g = 0.0f;
+                    if (gb.stage == 0) {
+                        // Attack
+                        gb.env += gb.rise_rate;
+                        if (gb.env >= 1.0f) {
+                            gb.env = 1.0f;
+                            gb.stage = 1;
+                        }
+                    } else if (gb.stage == 1) {
+                        // Hold (occasionally locks for 1-3.5s, breathing gently; may snap-disconnect on a spike)
+                        gb.drift_phase += 0.011f + 0.005f * static_cast<float>(k);
+                        if (gb.hold_ticks > 0) {
+                            gb.hold_ticks--;
+                        } else {
+                            gb.stage = 2;
+                        }
                     } else {
-                        // Smooth raised-cosine fade in/out with subtle instability shimmer
-                        float env = 0.5f - 0.5f * std::cos(gb.phase * 6.2831853f);
-                        float shimmer = 0.88f + 0.12f * std::sin(gb.phase * 19.0f + static_cast<float>(k) * 2.1f);
-                        gb.g = gb.peak_g * env * shimmer;
+                        // Release (either gentle fade or abrupt cold-solder snap-off)
+                        gb.env -= gb.fall_rate;
+                        if (gb.env <= 0.0f) {
+                            gb.env = 0.0f;
+                            gb.active = false;
+                            gb.g = 0.0f;
+                        }
+                    }
+                    if (gb.active) {
+                        float breathe = 0.86f + 0.14f * std::sin(gb.drift_phase);
+                        gb.g = gb.peak_g * gb.env * breathe;
                         if (gb.g > tuning::kBridgeThreshold) {
                             live_g[gb.a][gb.b] = std::max(live_g[gb.a][gb.b], gb.g);
                             live_g[gb.b][gb.a] = live_g[gb.a][gb.b];
@@ -183,37 +204,66 @@ public:
                             if (live_touched < 2) live_touched = 2;
                         }
                     }
-                } else if (intensity > 0.02f) {
+                } else if (intensity > 0.05f && sig_drive > 0.05f) {
                     if (gb.cooldown > 0) {
                         gb.cooldown--;
                     } else {
-                        // Second ghost voice only engages at deeper extremes
-                        if (k == 1 && intensity < 0.45f) continue;
+                        // Layering: voice 1 opens at moderate stress, voice 2 at deep stress
+                        if (k == 1 && intensity < 0.35f) continue;
+                        if (k == 2 && intensity < 0.65f) continue;
                         uint32_t r = next_rand();
-                        // Probability per 750 Hz tick scales with intensity
-                        uint32_t thresh = static_cast<uint32_t>((starve_ghost ? 1400.0f : 2600.0f) * intensity * intensity);
+                        uint32_t thresh = static_cast<uint32_t>((starve_ghost ? 3000.0f : 5200.0f) * intensity * sig_drive);
                         if ((r & 0xFFFFFu) < thresh) {
                             uint32_t r2 = next_rand();
-                            if (starve_ghost) {
-                                uint8_t idx = r2 % 8;
-                                gb.a = kStarvePairs[idx][0];
-                                gb.b = kStarvePairs[idx][1];
-                                gb.peak_g = 0.14f + 0.28f * intensity * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f);
-                                // Slow woozy 1.2s..3.2s swell
-                                gb.rise_rate = 1.0f / (500.0f + static_cast<float>((r2 >> 16) & 0x3FFu));
-                                gb.fall_rate = 1.0f / (750.0f + static_cast<float>((r2 >> 20) & 0x3FFu));
-                                gb.cooldown = 600 + ((r2 >> 12) & 0x3FFu);
-                            } else {
-                                uint8_t idx = r2 % 7;
-                                gb.a = kOverPairs[idx][0];
-                                gb.b = kOverPairs[idx][1];
-                                gb.peak_g = 0.18f + 0.34f * intensity * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f);
-                                // Faster twitchy 0.25s..0.9s arc flare
-                                gb.rise_rate = 1.0f / (90.0f + static_cast<float>((r2 >> 16) & 0xFFu));
-                                gb.fall_rate = 1.0f / (160.0f + static_cast<float>((r2 >> 20) & 0x1FFu));
-                                gb.cooldown = 350 + ((r2 >> 12) & 0x3FFu);
+                            bool picked = false;
+                            if (live_touched >= 1 && (r2 & 3u) != 0u) {
+                                uint8_t src = touched_idx[(r2 >> 2) % live_touched];
+                                uint8_t cands[8];
+                                uint8_t nc = 0;
+                                for (uint8_t j = 0; j < 10; ++j) {
+                                    if (j != src && NodeTable::IsAdjacent(src, j) &&
+                                        !((src == NodeRst && j == NodeGnd) || (src == NodeGnd && j == NodeRst)) &&
+                                        !((src == NodeVcc && j == NodeGnd) || (src == NodeGnd && j == NodeVcc))) {
+                                        cands[nc++] = j;
+                                    }
+                                }
+                                if (nc > 0) {
+                                    gb.a = src;
+                                    gb.b = cands[(r2 >> 5) % nc];
+                                    picked = true;
+                                }
                             }
-                            gb.phase = 0.0f;
+                            if (!picked) {
+                                if (starve_ghost) {
+                                    uint8_t idx = r2 % 8;
+                                    gb.a = kAdjStarve[idx][0];
+                                    gb.b = kAdjStarve[idx][1];
+                                } else {
+                                    uint8_t idx = r2 % 8;
+                                    gb.a = kAdjOver[idx][0];
+                                    gb.b = kAdjOver[idx][1];
+                                }
+                            }
+                            uint32_t r3 = next_rand();
+                            // ~40% of events lock/hold longer (0.8s..3.4s) so bends layer and evolve!
+                            bool long_lock = ((r3 & 7u) < 3u);
+                            bool snap_off = ((r3 & 0x18u) == 0u);
+                            if (starve_ghost) {
+                                gb.peak_g = 0.28f + 0.42f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
+                                gb.rise_rate = 1.0f / (160.0f + static_cast<float>((r2 >> 16) & 0x1FFu));
+                                gb.hold_ticks = long_lock ? (700u + (r3 & 0x7FFu)) : (120u + (r3 & 0x1FFu));
+                                gb.fall_rate = snap_off ? 0.08f : (1.0f / (280.0f + static_cast<float>((r2 >> 20) & 0x2FFu)));
+                                gb.cooldown = 360u + ((r2 >> 12) & 0x3FFu);
+                            } else {
+                                gb.peak_g = 0.34f + 0.46f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
+                                gb.rise_rate = 1.0f / (25.0f + static_cast<float>((r2 >> 16) & 0x7Fu)); // snappy connect
+                                gb.hold_ticks = long_lock ? (550u + (r3 & 0x5FFu)) : (90u + (r3 & 0x17Fu));
+                                gb.fall_rate = snap_off ? 0.14f : (1.0f / (110.0f + static_cast<float>((r2 >> 20) & 0x1FFu)));
+                                gb.cooldown = 220u + ((r2 >> 12) & 0x3FFu);
+                            }
+                            gb.stage = 0;
+                            gb.env = 0.0f;
+                            gb.drift_phase = static_cast<float>(r3 & 0x3Fu) * 0.1f;
                             gb.g = 0.0f;
                             gb.active = true;
                         }
@@ -462,16 +512,19 @@ private:
 
     struct GhostBridge {
         bool     active{false};
+        uint8_t  stage{0}; // 0=attack, 1=hold, 2=release
         uint8_t  a{0};
         uint8_t  b{0};
-        float    phase{0.0f};
-        float    rise_rate{0.001f};
-        float    fall_rate{0.001f};
+        float    env{0.0f};
+        float    drift_phase{0.0f};
+        float    rise_rate{0.005f};
+        float    fall_rate{0.005f};
         float    peak_g{0.0f};
         float    g{0.0f};
+        uint32_t hold_ticks{0};
         uint32_t cooldown{0};
     };
-    GhostBridge _ghosts[2];
+    GhostBridge _ghosts[3];
 };
 
 } // namespace bends

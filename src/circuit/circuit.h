@@ -25,9 +25,9 @@ public:
 
     void Update(const ControlFrame& frame, float audio_envelope, BlockState& state, bool clk_beat, float clk_rate,
                 float osc_freq = 110.0f, float osc_phase = 0.0f, uint8_t osc_rnd_step = 0) {
-        // Touch contact processing (with autonomous ghost crosstalk under extreme starve/overvoltage)
+        // Touch contact processing (with signal-driven adjacent crosstalk under starve/overvoltage)
         float prev_starve = std::clamp(1.0f - _rail.EffectiveVcc(), 0.0f, 1.0f);
-        _contacts.Process(frame, 1.0f, prev_starve, _rail.Overvoltage());
+        _contacts.Process(frame, 1.0f, prev_starve, _rail.Overvoltage(), audio_envelope);
 
         // Multi-touch topology analysis
         _topology.Analyze(_contacts);
