@@ -76,6 +76,9 @@ struct BlockState {
 
     // Physical modeling state
     float motorboat_pulse{0.0f};
+    float overvolt{0.0f};
+    float floating_gnd{0.0f};
+    float inrush_pitch{1.0f};
     float dynamic_motion{0.0f};
     float digital_motion_ratio{0.0f};
 };

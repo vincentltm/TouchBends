@@ -25,8 +25,9 @@ public:
 
     void Update(const ControlFrame& frame, float audio_envelope, BlockState& state, bool clk_beat, float clk_rate,
                 float osc_freq = 110.0f, float osc_phase = 0.0f, uint8_t osc_rnd_step = 0) {
-        // Touch contact processing
-        _contacts.Process(frame);
+        // Touch contact processing (with autonomous ghost crosstalk under extreme starve/overvoltage)
+        float prev_starve = std::clamp(1.0f - _rail.EffectiveVcc(), 0.0f, 1.0f);
+        _contacts.Process(frame, 1.0f, prev_starve, _rail.Overvoltage());
 
         // Multi-touch topology analysis
         _topology.Analyze(_contacts);
@@ -50,8 +51,8 @@ public:
         // Passive nodal solver
         _solver.Solve(_contacts, vcc, _bend_engine.RoutedMask());
 
-        // Power rail & supply starvation
-        float starve = std::clamp(1.0f - frame.s37_vcc, 0.0f, 1.0f);
+        // Power rail & supply starvation (center-neutral VCC: 0.50 = nominal 9V)
+        float starve = std::clamp(1.0f - std::min(1.0f, frame.s37_vcc * 2.0f), 0.0f, 1.0f);
         float g_vcc_amp = _contacts.Conductance(NodeVcc, NodeAmp);
         float g_vcc_flt = _contacts.Conductance(NodeVcc, NodeFlt);
         float g_vcc_fbk = _contacts.Conductance(NodeVcc, NodeFbk);
@@ -90,6 +91,9 @@ public:
         state.topology = _topology;
 
         state.motorboat_pulse = _rail.MotorboatPulse();
+        state.overvolt = _rail.Overvoltage();
+        state.floating_gnd = _rail.FloatingGnd();
+        state.inrush_pitch = _rail.InrushPitch();
         state.dynamic_motion = _contacts.DynamicMotion();
         state.digital_motion_ratio = _contacts.DigitalMotionRatio();
 

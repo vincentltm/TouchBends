@@ -19,6 +19,13 @@ public:
         _fader_vcc = 1.0f;
         _cap_voltage = 1.0f;
         _effective_vcc = 1.0f;
+        _overvolt = 0.0f;
+        _floating_gnd = 0.0f;
+        _gnd_wander = 0.0f;
+        _hum_phase = 0.0f;
+        _inrush_pitch = 1.0f;
+        _was_off = false;
+        _rng = 0x51A7BEEFu;
         _cached_ripple_scale = 0.0f;
         _cached_min_v = 0.50f;
         _is_conducting = true;
@@ -27,13 +34,24 @@ public:
 
     // Call at control rate (~750 Hz)
     void ProcessControl(float fader_pos, float external_load, float network_vcc_pull, float direct_gnd_short = 0.0f) {
-        float u = std::clamp(Sanitize(fader_pos, 1.0f), 0.0f, 1.0f);
-        // Continuous non-linear voltage taper (0V at u=0, 1.0V at u=1)
-        _fader_vcc = (u <= 0.015f) ? 0.0f : (u * (0.75f + 0.25f * u));
+        float raw = std::clamp(Sanitize(fader_pos, 0.5f), 0.0f, 1.0f);
+        // Center-neutral VCC fader:
+        //   0.50 = nominal clean 9V (fader_vcc = 1.0, overvolt = 0.0)
+        //   0.50 -> 0.00 = battery starve / brownout / floating ground
+        //   0.50 -> 1.00 = overvoltage / overclocked rail (9V -> 18V+)
+        float u_starve = std::clamp(raw * 2.0f, 0.0f, 1.0f);
+        _overvolt = (raw > 0.52f) ? std::clamp((raw - 0.52f) / 0.48f, 0.0f, 1.0f) : 0.0f;
+        _fader_vcc = (u_starve <= 0.02f) ? 0.0f : (u_starve * (0.75f + 0.25f * u_starve));
         external_load = Sanitize(external_load, 0.0f);
         network_vcc_pull = Sanitize(network_vcc_pull, 0.0f);
         direct_gnd_short = std::clamp(Sanitize(direct_gnd_short, 0.0f), 0.0f, 1.0f);
         _cap_voltage = daisysp::fclamp(Sanitize(_cap_voltage, 1.0f), 0.0f, 1.0f);
+
+        // Fast xorshift PRNG for stochastic brownout & floating-ground wander
+        _rng ^= _rng << 13;
+        _rng ^= _rng >> 17;
+        _rng ^= _rng << 5;
+        float rnd_bi = static_cast<float>(static_cast<int32_t>(_rng)) * (1.0f / 2147483648.0f);
 
         if (_fader_vcc <= 0.015f) {
             // Power off: immediate decay to 0V
@@ -41,9 +59,18 @@ public:
             if (_cap_voltage < 0.005f) _cap_voltage = 0.0f;
             _effective_vcc = _cap_voltage;
             _motorboat_pulse = 0.0f;
+            _floating_gnd *= 0.85f;
             _is_conducting = false;
+            _was_off = true;
+            _inrush_pitch = 0.55f;
             return;
         }
+
+        // Power-on inrush groan when bringing VCC up from dead battery
+        if (_was_off && _cap_voltage > 0.08f) {
+            _was_off = false;
+        }
+        _inrush_pitch += 0.012f * (1.0f - _inrush_pitch);
 
         // Physical internal battery impedance: rises non-linearly as battery starves
         float starve_factor = 1.0f - _fader_vcc;
@@ -55,9 +82,10 @@ public:
         float pull_effect = (network_vcc_pull < 0.0f) ? (network_vcc_pull * 0.35f) : (network_vcc_pull * 0.20f);
         float v_source = std::clamp(_fader_vcc + pull_effect, 0.005f, 1.0f);
 
-        // Hysteretic amplifier latch-up thresholds (physical transistor cut-off & recovery)
-        constexpr float v_cutoff = 0.065f;
-        constexpr float v_turn_on = 0.145f;
+        // Stochastic hysteretic amplifier latch-up thresholds (unpredictable sputter near brownout)
+        float jitter = (_cap_voltage < 0.30f) ? (rnd_bi * 0.028f * starve_factor) : 0.0f;
+        float v_cutoff = std::clamp(0.065f + jitter, 0.035f, 0.105f);
+        float v_turn_on = std::clamp(0.145f + jitter * 1.2f, 0.115f, 0.195f);
 
         if (_is_conducting) {
             if (_cap_voltage < v_cutoff) {
@@ -69,8 +97,7 @@ public:
             }
         }
 
-        // Active dynamic current draw from the rail:
-        // Amplifiers draw heavy current when conducting; when cut off, only quiescent leakage remains
+        // Active dynamic current draw from the rail
         float i_load = _is_conducting ? (external_load * 0.95f + 0.015f * _cap_voltage) : (0.010f * _cap_voltage);
 
         // Direct ground short (finger bridge directly between VCC and GND)
@@ -85,9 +112,22 @@ public:
         _cap_voltage = std::clamp(_cap_voltage + dv, 0.005f, 1.0f);
         _effective_vcc = _cap_voltage;
 
+        // Floating ground wander + faint 55 Hz ground-loop hum when rail starves
+        float float_amt = (starve_factor > 0.22f) ? ((starve_factor - 0.22f) / 0.78f) : 0.0f;
+        if (float_amt > 0.001f) {
+            _gnd_wander = std::clamp(_gnd_wander * 0.992f + rnd_bi * 0.022f * float_amt, -0.45f, 0.45f);
+            _hum_phase += 55.0f * dt;
+            if (_hum_phase >= 1.0f) _hum_phase -= 1.0f;
+            float hum = std::sin(_hum_phase * 6.2831853f) * 0.08f * float_amt * float_amt;
+            _floating_gnd = _gnd_wander * (0.35f + 0.65f * float_amt) + hum;
+        } else {
+            _gnd_wander *= 0.96f;
+            _floating_gnd *= 0.92f;
+        }
+
         // Motorboat pulse: tracks dynamic relaxation voltage deflection when starved
-        if (_fader_vcc < 0.28f && external_load > 0.06f) {
-            float starve_intensity = (0.28f - _fader_vcc) * 3.57f;
+        if (_fader_vcc < 0.34f && external_load > 0.05f) {
+            float starve_intensity = (0.34f - _fader_vcc) * 2.94f;
             float dip = std::clamp((v_turn_on - _cap_voltage) / (v_turn_on - v_cutoff + 0.001f), 0.0f, 1.0f);
             _motorboat_pulse += 0.25f * (dip * starve_intensity - _motorboat_pulse);
         } else {
@@ -95,7 +135,7 @@ public:
             if (_motorboat_pulse < 0.001f) _motorboat_pulse = 0.0f;
         }
 
-        _cached_ripple_scale = (1.0f - _cap_voltage) * 0.45f;
+        _cached_ripple_scale = (1.0f - _cap_voltage) * 0.45f + _overvolt * 0.08f;
         _cached_min_v = _cap_voltage * 0.50f;
     }
 
@@ -113,17 +153,27 @@ public:
     float EffectiveVcc() const   { return _effective_vcc; }
     float CapVoltage() const     { return _cap_voltage; }
     float FaderVcc() const       { return _fader_vcc; }
+    float Overvoltage() const    { return _overvolt; }
+    float FloatingGnd() const    { return _floating_gnd; }
+    float InrushPitch() const    { return _inrush_pitch; }
     float MotorboatPulse() const { return _motorboat_pulse; }
     bool  IsConducting() const   { return _is_conducting; }
 
 private:
-    float _fader_vcc{1.0f};
-    float _cap_voltage{1.0f};
-    float _effective_vcc{1.0f};
-    float _cached_ripple_scale{0.0f};
-    float _cached_min_v{0.50f};
-    bool  _is_conducting{true};
-    float _motorboat_pulse{0.0f};
+    float    _fader_vcc{1.0f};
+    float    _cap_voltage{1.0f};
+    float    _effective_vcc{1.0f};
+    float    _overvolt{0.0f};
+    float    _floating_gnd{0.0f};
+    float    _gnd_wander{0.0f};
+    float    _hum_phase{0.0f};
+    float    _inrush_pitch{1.0f};
+    bool     _was_off{false};
+    uint32_t _rng{0x51A7BEEFu};
+    float    _cached_ripple_scale{0.0f};
+    float    _cached_min_v{0.50f};
+    bool     _is_conducting{true};
+    float    _motorboat_pulse{0.0f};
 };
 
 } // namespace bends

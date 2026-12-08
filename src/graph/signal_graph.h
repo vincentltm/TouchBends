@@ -456,7 +456,7 @@ public:
         const ControlFrame& frame,
         size_t size,
         RenderContext& ctx) {
-        ctx.osc_vcc_sag = mappings::OscVccSag(state.vcc);
+        ctx.osc_vcc_sag = mappings::OscVccSag(state.vcc) * state.inrush_pitch * (1.0f + state.overvolt * 0.14f);
         ctx.base_fbk_gain = state.delay_regs.feedback.gain;
 
         float g_osc_amp_target = amounts.Get(Slot::AmpOscVoice);
@@ -482,8 +482,8 @@ public:
         ctx.omods_base.rungler_lock = amounts.Get(Slot::OscRunglerLock);
         ctx.omods_base.sync = amounts.Get(Slot::OscSync);
 
-        ctx.pmods_base.drive = amounts.Get(Slot::PreampDrive) + (state.topology.intermod_loop ? 0.85f : 0.0f);
-        ctx.pmods_base.bias = amounts.Get(Slot::PreampBias) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.16f : 0.0f);
+        ctx.pmods_base.drive = amounts.Get(Slot::PreampDrive) + (state.topology.intermod_loop ? 0.85f : 0.0f) + state.overvolt * 0.45f;
+        ctx.pmods_base.bias = amounts.Get(Slot::PreampBias) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.16f : 0.0f) + state.floating_gnd * 0.55f;
         ctx.pmods_base.osc_voice = amounts.Get(Slot::AmpOscVoice);
         ctx.pmods_base.flt_loop = amounts.Get(Slot::AmpFltLoop);
         ctx.pmods_base.fbk_loop = amounts.Get(Slot::AmpFbkLoop);
@@ -606,7 +606,7 @@ public:
         ctx.clk_retention     = state.retention[NodeClk];
         ctx.scale_clk_retention = (ctx.clk_retention < 0.999f);
 
-        ctx.flt_mods_base.resonance = amounts.Get(Slot::FltRes) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.08f : 0.0f);
+        ctx.flt_mods_base.resonance = amounts.Get(Slot::FltRes) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.08f : 0.0f) + state.overvolt * 0.12f;
         ctx.flt_mods_base.wavefold = amounts.Get(Slot::FltWavefold);
 
         ctx.inc_flt_cutoff = (ctx.amt_flt_cutoff - _cur_flt_cutoff) * (1.0f / static_cast<float>(size));
