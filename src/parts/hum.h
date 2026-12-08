@@ -28,10 +28,18 @@ public:
         _ms_freq = 0.0f;
         _ms_pitch_sweep = 0.0f;
         _ms_type = 0;
+        _mb_phase = 0.0f;
+        _mb_env = 0.0f;
+        _mb_tone_phase = 0.0f;
+        _whine_phase = 0.0f;
+        _whine_drift = 0.0f;
+        _arc_env = 0.0f;
+        _arc_sign = 1.0f;
+        _lp_hiss = 0.0f;
     }
 
     __attribute__((always_inline)) inline void Tick(float v_rail_eff, float starve, float standalone_p_gnd, float gnd_prox,
-                     float touched_nodes_sum, float amt_microsounds, float& out_hum) {
+                     float touched_nodes_sum, float amt_microsounds, float& out_hum, float overvolt = 0.0f) {
         float eff_prox = std::max(0.0f, (gnd_prox - 0.10f) / 0.90f);
 
         float gnd_touch_hum = standalone_p_gnd * 0.045f;
@@ -111,30 +119,92 @@ public:
             }
         }
 
-        if (_smooth_gnd_hum < 0.0002f && ms_activity <= 0.01f) {
+        // Self-generated hardware artifacts at voltage extremes (silent in clean center ~0.26..0.76)
+        float lo_vibe = 0.0f;
+        if (v_rail_eff < 0.42f && v_rail_eff > 0.022f) {
+            float lo = std::clamp((0.42f - v_rail_eff) / 0.36f, 0.0f, 1.0f);
+            float alive = std::clamp((v_rail_eff - 0.022f) / 0.035f, 0.0f, 1.0f);
+            lo_vibe = lo * lo * alive;
+        }
+        float hi_vibe = (overvolt > 0.52f) ? std::clamp((overvolt - 0.52f) / 0.48f, 0.0f, 1.0f) : 0.0f;
+
+        if (_smooth_gnd_hum < 0.0002f && ms_activity <= 0.01f && lo_vibe <= 0.001f && hi_vibe <= 0.001f) {
             out_hum = 0.0f;
             return;
         }
 
+        // Advance 50/55 Hz mains/transformer phase whenever hum or voltage vibes are active
+        _phase += _phase_inc;
+        if (_phase >= kTwoPi) _phase -= kTwoPi;
+
         float buzz = 0.0f;
         if (_smooth_gnd_hum >= 0.0002f) {
-            _phase += _phase_inc;
-            if (_phase >= kTwoPi) _phase -= kTwoPi;
-
             float sin1 = FastSin(_phase);
             float sin2 = FastSin(_phase * 2.0f);
             float harmonic_brightness = 0.20f + 0.40f * (standalone_p_gnd + eff_prox);
             buzz = sin1 * 0.75f + sin2 * 0.25f * harmonic_brightness;
         }
 
-        // Electrostatic crackle generator
+        // Electrostatic crackle & white noise generator
         _crackle_rng = _crackle_rng * 1664525u + 1013904223u;
         float white = static_cast<float>(static_cast<int32_t>(_crackle_rng)) * 4.6566129e-10f;
         float crackle = (white > 0.96f) ? (white - 0.96f) * 4.0f : ((white < -0.97f) ? (white + 0.97f) * 3.0f : 0.0f);
         _crackle_filter += (crackle - _crackle_filter) * 0.20f;
+        _lp_hiss += (white - _lp_hiss) * 0.14f;
+
+        float rail_vibe_audio = 0.0f;
+        if (lo_vibe > 0.001f) {
+            // 1) Dying-battery op-amp motorboating (3.5..12 Hz organic cap-collapse thumps)
+            float mb_hz = 3.2f + (1.0f - lo_vibe) * 8.5f;
+            _mb_phase += mb_hz * (1.0f / 48000.0f) * (1.0f + white * 0.06f);
+            if (_mb_phase >= 1.0f) {
+                _mb_phase -= 1.0f;
+                // Trigger soft damped 85 Hz relaxation putt/thump
+                if ((_crackle_rng & 7u) != 0u) {
+                    _mb_env = 0.055f * lo_vibe * (0.65f + 0.35f * std::abs(white));
+                }
+            }
+            float mb_sig = 0.0f;
+            if (_mb_env > 0.0002f) {
+                _mb_tone_phase += (78.0f + 35.0f * _mb_env * 12.0f) * kTwoPi * (1.0f / 48000.0f);
+                if (_mb_tone_phase >= kTwoPi) _mb_tone_phase -= kTwoPi;
+                mb_sig = FastSin(_mb_tone_phase) * _mb_env;
+                _mb_env *= 0.9982f;
+            }
+            // 2) Floating-ground 50 Hz hum + warm carbon hiss + occasional dying sputter pop
+            float gnd_float_hum = FastSin(_phase) * (0.018f * lo_vibe);
+            float warm_hiss = _lp_hiss * (0.014f * lo_vibe) + _crackle_filter * (0.045f * lo_vibe);
+            rail_vibe_audio += mb_sig + gnd_float_hum + warm_hiss;
+        }
+
+        if (hi_vibe > 0.001f) {
+            float o2 = hi_vibe * hi_vibe;
+            // 1) Subtle stressed switching-regulator / coil whine (2.8..4.8 kHz, softly drifting)
+            _whine_drift = std::clamp(_whine_drift * 0.9994f + white * 0.0008f, -1.0f, 1.0f);
+            float whine_hz = 2850.0f + hi_vibe * 1950.0f + _whine_drift * 90.0f;
+            _whine_phase += whine_hz * kTwoPi * (1.0f / 48000.0f);
+            if (_whine_phase >= kTwoPi) _whine_phase -= kTwoPi;
+            float coil_whine = FastSin(_whine_phase) * (0.011f * o2);
+
+            // 2) 100 Hz overdriven transformer/rectifier buzz + thermal noise floor
+            float tx_buzz = (FastSin(_phase * 2.0f) * 0.7f + FastSin(_phase * 3.0f) * 0.3f) * (0.020f * o2);
+            float thermal = white * (0.010f * o2);
+
+            // 3) Sparse ESD static ticks / micro-arcs (1..5 Hz crisp snaps)
+            if ((_crackle_rng & 0xFFFFu) < static_cast<uint32_t>(2.0f + 9.0f * o2)) {
+                _arc_env = (0.055f + 0.065f * hi_vibe) * (0.5f + 0.5f * std::abs(white));
+                _arc_sign = (_crackle_rng & 0x10000u) ? 1.0f : -1.0f;
+            }
+            float arc_sig = 0.0f;
+            if (_arc_env > 0.0002f) {
+                arc_sig = (_arc_sign * 0.65f + white * 0.35f) * _arc_env;
+                _arc_env *= 0.94f;
+            }
+            rail_vibe_audio += coil_whine + tx_buzz + thermal + arc_sig;
+        }
 
         float starve_buzz = buzz + (buzz * buzz - 0.5f) * starve * 0.50f;
-        float gnd_hum_audio = (starve_buzz * 0.90f + _crackle_filter * 0.10f) * _smooth_gnd_hum + ms_audio;
+        float gnd_hum_audio = (starve_buzz * 0.90f + _crackle_filter * 0.10f) * _smooth_gnd_hum + ms_audio + rail_vibe_audio;
 
         float body_antenna_mult = 1.0f + std::min(0.5f, touched_nodes_sum * 0.5f);
         out_hum = gnd_hum_audio * body_antenna_mult;
@@ -158,6 +228,16 @@ private:
     float    _ms_freq{0.0f};
     float    _ms_pitch_sweep{0.0f};
     uint8_t  _ms_type{0};
+
+    // Voltage-extreme self-generated artifact state (undervolt motorboating + overvolt coil whine/arcs)
+    float    _mb_phase{0.0f};
+    float    _mb_env{0.0f};
+    float    _mb_tone_phase{0.0f};
+    float    _whine_phase{0.0f};
+    float    _whine_drift{0.0f};
+    float    _arc_env{0.0f};
+    float    _arc_sign{1.0f};
+    float    _lp_hiss{0.0f};
 };
 
 } // namespace bends

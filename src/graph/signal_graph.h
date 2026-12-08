@@ -537,7 +537,8 @@ public:
                                (state.topology.active_node_count <= 2 && (state.g_in_clk > 0.005f || state.g_in_dly > 0.005f));
         ctx.contact_mic_active = ctx.mic_fbk_active || _contact_mic.IsActive(state.pressure_in, state.rub_speed_in);
         ctx.hum_active = (amounts.Get(Slot::HumVoice) > 0.001f) || (amounts.Get(Slot::Microsounds) > 0.001f) ||
-                         (frame.proximities[NodeGnd] > 0.10f) || (_hum.SmoothHum() >= 0.0002f);
+                         (frame.proximities[NodeGnd] > 0.10f) || (_hum.SmoothHum() >= 0.0002f) ||
+                         (state.vcc < 0.42f && state.vcc > 0.022f) || (state.overvolt > 0.52f);
         ctx.flt_amp_scale = 0.40f * state.topology.norm_scale;
         ctx.fbk_amp_scale = 0.55f * state.topology.norm_scale;
         ctx.out_amp_scale = 0.65f * state.topology.norm_scale;
@@ -743,7 +744,7 @@ public:
 
             float s_hum = 0.0f;
             if (__builtin_expect(ctx.hum_active, 0)) {
-                _hum.Tick(cached_sample_vcc, cached_sample_starve, ctx.amt_hum_voice, frame.proximities[NodeGnd], 0.0f, ctx.amt_microsounds, s_hum);
+                _hum.Tick(cached_sample_vcc, cached_sample_starve, ctx.amt_hum_voice, frame.proximities[NodeGnd], 0.0f, ctx.amt_microsounds, s_hum, state.overvolt);
                 s_hum *= state.retention[NodeGnd];
             }
             _buf_hum[n] = s_hum;
