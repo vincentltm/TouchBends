@@ -461,7 +461,8 @@ public:
         const ControlFrame& frame,
         size_t size,
         RenderContext& ctx) {
-        ctx.osc_vcc_sag = mappings::OscVccSag(state.vcc) * state.inrush_pitch * state.osc_drift * (1.0f + state.overvolt * 0.45f);
+        float ov_osc_lift = 1.0f + state.overvolt * (0.4f + 0.6f * state.overvolt) * 0.12f;
+        ctx.osc_vcc_sag = mappings::OscVccSag(state.vcc) * state.inrush_pitch * state.osc_drift * ov_osc_lift;
         ctx.base_fbk_gain = state.delay_regs.feedback.gain;
 
         float g_osc_amp_target = amounts.Get(Slot::AmpOscVoice);
@@ -807,7 +808,8 @@ public:
         t_stage = DWT->CYCCNT;
         for (size_t n = 0; n < size; ++n) {
             if ((n & 3) == 0) {
-                osc_vcc_sag = mappings::OscVccSag(_buf_rail_vcc[n]) * state.inrush_pitch * state.osc_drift * (1.0f + state.overvolt * 0.45f);
+                float ov_lift = 1.0f + state.overvolt * (0.4f + 0.6f * state.overvolt) * 0.12f;
+                osc_vcc_sag = mappings::OscVccSag(_buf_rail_vcc[n]) * state.inrush_pitch * state.osc_drift * ov_lift;
                 if (__builtin_expect(ctx.has_any_mod, 0)) {
                     if (ctx.has_mod_osc_fm) cached_osc_fm = matrix.Eval(kModOscFm, ctx.amt_osc_fm, _bus.sig_array);
                 }
