@@ -647,22 +647,21 @@ public:
 
         if (_smooth_amount > 0.005f) {
             if (ctx.vcc >= 0.45f) {
-                reg.time.bode_active = false;
-                // High-voltage overclock shimmer: varispeed pitch multiplier up to 2.0x (+12 semitones)
-                float pitch_mult = 1.0f + _smooth_amount * 1.0f;
-                reg.speed.speed *= pitch_mult;
+                // Continuous crystalline +1 octave Bode shimmer (keeps full wet volume at MIX = 100%)
+                reg.time.bode_active = true;
+                reg.time.bode_shift = (_smooth_amount < 0.35f) ? 7.0f : 12.0f;
 
                 // High-voltage feedback excitation and stereo crossfeed bloom
                 reg.feedback.gain *= (1.0f + _smooth_amount * 0.25f);
-                reg.feedback.runaway = std::max(reg.feedback.runaway, _smooth_amount * 0.40f);
-                reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.50f);
+                reg.feedback.runaway = std::max(reg.feedback.runaway, _smooth_amount * 0.35f);
+                reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.55f);
 
-                // Reduce feedback damping to open shimmering high frequencies
-                reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.40f, 0.05f, 0.95f);
-                reg.feedback.tone_hp = std::min(reg.feedback.tone_hp + _smooth_amount * 0.25f, 0.40f);
+                // Open feedback low-pass damping (higher alpha = brighter) + gentle shimmer air HPF
+                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.35f, 0.25f, 0.98f);
+                reg.feedback.tone_hp = std::min(reg.feedback.tone_hp + _smooth_amount * 0.06f, 0.10f);
 
-                // Address scatter micro-jumps on firm presses (> 0.40 pressure), snapped cleanly on single IN hits
-                if (_smooth_amount > 0.40f) {
+                // Address scatter micro-jumps on firm presses (> 0.55 pressure), snapped cleanly on single IN hits
+                if (_smooth_amount > 0.55f) {
                     if (ctx.in_hit) {
                         _scatter_timer = 0;
                     }
@@ -670,12 +669,12 @@ public:
                         _scatter_timer--;
                     } else {
                         _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
-                        _scatter_timer = 30 + (_rng % 40);
+                        _scatter_timer = 36 + (_rng % 48);
                         float scatter_offset = static_cast<float>(_rng % 9600); // short jump up to 200ms
                         reg.time.RequestJump(std::clamp(reg.time.offset - scatter_offset,
                                                         tuning::kMinDelaySamples,
                                                         static_cast<float>(tuning::kDelayFrames - 4800)),
-                                             96);
+                                             128);
                     }
                 }
                 _ghost_held = false;
@@ -693,8 +692,8 @@ public:
                     reg.time.RequestJump(ghost_target, 128);
                 }
 
-                // Increase damping with pressure
-                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.25f, 0.0f, 0.95f);
+                // Increase damping (lower alpha = darker, muffled tape memory) with pressure
+                reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.25f, 0.15f, 0.95f);
                 reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.10f), 0.98f);
             }
         } else {
@@ -720,11 +719,7 @@ public:
     void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
         (void)ctx;
         if (amount > 0.02f) {
-            // Pitch shift up to 2.0x
-            float pitch = 1.0f + amount * 1.0f;
-            reg.speed.speed *= pitch;
-
-            // Crossfeed and feedback boost
+            // Stereo crossfeed and feedback shimmer bloom (pitch shift handled cleanly by Scatter's Bode reader)
             reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, amount * 0.70f);
             reg.feedback.runaway = std::max(reg.feedback.runaway, amount * 0.35f);
         }
