@@ -133,14 +133,14 @@ public:
             }
         }
 
-        // 1b. Transient-driven parasitic crosstalk between physically adjacent pads (never fires in silence!)
-        // Clean dead-zone near center VCC (starve <= 0.25 && overvolt <= 0.35) -> zero crosstalk.
+        // 1b. Transient-driven parasitic crosstalk between physically adjacent pads
+        // Wide clean zone (~0.24..0.82 on VCC fader): ghosting only wakes up in the true extremes!
         {
-            const bool starve_ghost = (starve > 0.25f);
-            const bool over_ghost = (overvolt > 0.35f);
+            const bool starve_ghost = (starve > 0.62f);
+            const bool over_ghost = (overvolt > 0.62f);
             const float intensity = starve_ghost
-                ? std::clamp((starve - 0.25f) / 0.75f, 0.0f, 1.0f)
-                : (over_ghost ? std::clamp((overvolt - 0.35f) / 0.65f, 0.0f, 1.0f) : 0.0f);
+                ? std::clamp((starve - 0.62f) / 0.38f, 0.0f, 1.0f)
+                : (over_ghost ? std::clamp((overvolt - 0.62f) / 0.38f, 0.0f, 1.0f) : 0.0f);
 
             // Only physically adjacent pad pairs (never RST + GND)
             static constexpr uint8_t kAdjStarve[8][2] = {
@@ -208,11 +208,11 @@ public:
                     if (gb.cooldown > 0) {
                         gb.cooldown--;
                     } else {
-                        // Layering: voice 1 opens at moderate stress, voice 2 at deep stress
-                        if (k == 1 && intensity < 0.35f) continue;
-                        if (k == 2 && intensity < 0.65f) continue;
+                        // Layering: voice 1 opens at deeper stress, voice 2 only near the very ends
+                        if (k == 1 && intensity < 0.45f) continue;
+                        if (k == 2 && intensity < 0.78f) continue;
                         uint32_t r = next_rand();
-                        uint32_t thresh = static_cast<uint32_t>((starve_ghost ? 3000.0f : 5200.0f) * intensity * sig_drive);
+                        uint32_t thresh = static_cast<uint32_t>((starve_ghost ? 950.0f : 1550.0f) * intensity * intensity * sig_drive);
                         if ((r & 0xFFFFFu) < thresh) {
                             uint32_t r2 = next_rand();
                             bool picked = false;
@@ -250,16 +250,16 @@ public:
                             bool snap_off = ((r3 & 0x18u) == 0u);
                             if (starve_ghost) {
                                 gb.peak_g = 0.28f + 0.42f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
-                                gb.rise_rate = 1.0f / (160.0f + static_cast<float>((r2 >> 16) & 0x1FFu));
-                                gb.hold_ticks = long_lock ? (700u + (r3 & 0x7FFu)) : (120u + (r3 & 0x1FFu));
-                                gb.fall_rate = snap_off ? 0.08f : (1.0f / (280.0f + static_cast<float>((r2 >> 20) & 0x2FFu)));
-                                gb.cooldown = 360u + ((r2 >> 12) & 0x3FFu);
+                                gb.rise_rate = 1.0f / (180.0f + static_cast<float>((r2 >> 16) & 0x1FFu));
+                                gb.hold_ticks = long_lock ? (750u + (r3 & 0x7FFu)) : (150u + (r3 & 0x1FFu));
+                                gb.fall_rate = snap_off ? 0.08f : (1.0f / (300.0f + static_cast<float>((r2 >> 20) & 0x2FFu)));
+                                gb.cooldown = 1200u + ((r2 >> 10) & 0x7FFu); // ~1.6s..4.3s breather
                             } else {
                                 gb.peak_g = 0.34f + 0.46f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
                                 gb.rise_rate = 1.0f / (25.0f + static_cast<float>((r2 >> 16) & 0x7Fu)); // snappy connect
-                                gb.hold_ticks = long_lock ? (550u + (r3 & 0x5FFu)) : (90u + (r3 & 0x17Fu));
-                                gb.fall_rate = snap_off ? 0.14f : (1.0f / (110.0f + static_cast<float>((r2 >> 20) & 0x1FFu)));
-                                gb.cooldown = 220u + ((r2 >> 12) & 0x3FFu);
+                                gb.hold_ticks = long_lock ? (600u + (r3 & 0x5FFu)) : (100u + (r3 & 0x17Fu));
+                                gb.fall_rate = snap_off ? 0.14f : (1.0f / (120.0f + static_cast<float>((r2 >> 20) & 0x1FFu)));
+                                gb.cooldown = 950u + ((r2 >> 10) & 0x7FFu);  // ~1.3s..4.0s breather
                             }
                             gb.stage = 0;
                             gb.env = 0.0f;

@@ -483,7 +483,7 @@ public:
         ctx.omods_base.rungler_lock = amounts.Get(Slot::OscRunglerLock);
         ctx.omods_base.sync = amounts.Get(Slot::OscSync);
 
-        ctx.pmods_base.drive = amounts.Get(Slot::PreampDrive) + (state.topology.intermod_loop ? 0.85f : 0.0f) + state.overvolt * 1.45f;
+        ctx.pmods_base.drive = amounts.Get(Slot::PreampDrive) + (state.topology.intermod_loop ? 0.85f : 0.0f) + (state.overvolt * state.overvolt) * 0.65f;
         ctx.pmods_base.bias = amounts.Get(Slot::PreampBias) + (state.motorboat_pulse > 0.001f ? state.motorboat_pulse * 0.16f : 0.0f) + state.floating_gnd * 0.95f;
         ctx.pmods_base.osc_voice = amounts.Get(Slot::AmpOscVoice);
         ctx.pmods_base.flt_loop = amounts.Get(Slot::AmpFltLoop);

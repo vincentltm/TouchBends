@@ -115,16 +115,16 @@ public:
         _cached_sputter_th = (v_eff < 0.52f) ? ((0.52f - v_eff) * (0.26f + 0.22f * (1.0f - v_eff))) : 0.0f;
         _cached_inv_sputter_th = (_cached_sputter_th > 0.001f) ? (1.0f / _cached_sputter_th) : 0.0f;
 
-        // Overvoltage glitch window (above VCC ~0.72 -> overvolt > 0.40): rail foldback, heterodyne birdies, ESD arc pops
-        _cached_over_glitch = (overvolt > 0.38f) ? std::clamp((overvolt - 0.38f) / 0.62f, 0.0f, 1.0f) : 0.0f;
-        _cached_fold_th = 0.68f - _cached_over_glitch * 0.38f;
+        // Overvoltage glitch window (above VCC ~0.80 -> overvolt > 0.58): rail foldback, heterodyne birdies, ESD arc pops
+        _cached_over_glitch = (overvolt > 0.58f) ? std::clamp((overvolt - 0.58f) / 0.42f, 0.0f, 1.0f) : 0.0f;
+        _cached_fold_th = 0.78f - _cached_over_glitch * 0.36f;
         _cached_starve_tick = (v_eff < 0.45f && v_eff > 0.03f) ? ((0.45f - v_eff) / 0.42f) : 0.0f;
 
         // Drive loudness compensation + starve makeup gain so low-VCC Velcro stays loud & gnarly until power-off!
         float d_excess = std::max(0.0f, _drive - 1.0f);
         float drive_comp = 1.0f / (1.0f + 0.18f * FastSqrt(d_excess) + 0.045f * d_excess);
         float starve_makeup = (v_eff > 0.04f) ? std::min(2.35f, 1.0f / (0.38f + 0.62f * v_eff)) : 1.0f;
-        _cached_comp = drive_comp * starve_makeup * (1.0f + std::min(overvolt, 0.5f) * 0.25f);
+        _cached_comp = drive_comp * starve_makeup * (1.0f + std::min(overvolt, 0.5f) * 0.08f);
 
         float rail_vol = (v_eff <= 0.02f) ? 0.0f
                        : ((v_eff < 0.08f) ? ((v_eff - 0.02f) / 0.06f * 0.85f) : (0.85f + 0.15f * v_eff));
@@ -311,15 +311,15 @@ private:
             _het_phase += (3400.0f + 2600.0f * g + amag * 1400.0f) * _inv_sample_rate;
             if (_het_phase >= 1.0f) _het_phase -= 1.0f;
             float het = (_het_phase < 0.5f) ? 1.0f : -1.0f;
-            sat += sat * het * (0.26f * g * g);
+            sat += sat * het * (0.18f * g * g);
             // 3) Transient-triggered ESD diode arc crackle
-            if (amag > 0.22f) {
+            if (amag > 0.25f) {
                 _arc_rng ^= _arc_rng << 13;
                 _arc_rng ^= _arc_rng >> 17;
                 _arc_rng ^= _arc_rng << 5;
-                if ((_arc_rng & 0xFFFu) < static_cast<uint32_t>(18.0f * g * g)) {
+                if ((_arc_rng & 0xFFFu) < static_cast<uint32_t>(14.0f * g * g)) {
                     float spike = (static_cast<float>(static_cast<int32_t>(_arc_rng)) * (1.0f / 2147483648.0f));
-                    sat += spike * (0.55f * g);
+                    sat += spike * (0.38f * g);
                 }
             }
         }
