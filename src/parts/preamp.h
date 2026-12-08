@@ -57,18 +57,12 @@ public:
             _target_vol = t * (0.35f + 0.65f * t); // Natural audio taper
             _target_drive = 1.0f;
             _target_crank = 0.0f;
-        } else if (u <= 0.75f) {
-            // 0.50 to 0.75: Mild drive and saturation
-            float t = (u - 0.50f) / 0.25f; // in [0, 1]
-            _target_vol = 1.0f + 0.25f * t;
-            _target_drive = 1.0f + 5.0f * (t * t); // Drive scales smoothly 1.0 to 6.0
-            _target_crank = 0.0f;
         } else {
-            // 0.75 to 1.00: High-gain saturation stage
-            float t = (u - 0.75f) / 0.25f; // in [0, 1]
-            _target_vol = 1.25f + 0.15f * t;
-            _target_drive = 6.0f + 26.0f * (t * t * (1.3f - 0.3f * t)); // Up to 32x gain
-            _target_crank = t;
+            // 0.50 to 1.00: One smooth, continuous overdrive curve (1x -> 16x) with no sudden jump at 75%
+            float t = (u - 0.50f) / 0.50f; // in [0, 1]
+            _target_vol = 1.0f + 0.24f * t;
+            _target_drive = 1.0f + 15.0f * (t * t);
+            _target_crank = (t > 0.25f) ? ((t - 0.25f) / 0.75f) * 0.55f : 0.0f;
         }
         // Smooth control block updates
         _vol += 0.20f * (_target_vol - _vol);
@@ -133,8 +127,8 @@ public:
         _cached_has_slew = (_cached_max_slew < 1.0f);
         _cached_has_sputter = (_cached_sputter_th > 0.001f);
         _cached_has_crank = (_crank > 0.01f);
-        _cached_pre_alpha = 1.0f - _crank * 0.35f;
-        _cached_spk_alpha = 1.0f - _crank * 0.55f;
+        _cached_pre_alpha = 1.0f - _crank * 0.22f;
+        _cached_spk_alpha = 1.0f - _crank * 0.32f;
     }
 
     __attribute__((noinline)) void Process(float in_l, float in_r,
