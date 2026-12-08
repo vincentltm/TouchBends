@@ -138,6 +138,9 @@ public:
         }
 
         // 1b. Transient-driven parasitic crosstalk between physically adjacent pads
+        // Kept in separate ghost_g / ghost_p arrays so Latch/Lock NEVER captures random voltage ghosts!
+        float ghost_g[kPhysicalNodes][kPhysicalNodes] = {{0.0f}};
+        float ghost_p[kPhysicalNodes] = {0.0f};
         // Wide clean zone (~0.24..0.82 on VCC fader): ghosting only wakes up in the true extremes!
         {
             const bool starve_ghost = (starve > 0.62f);
@@ -206,11 +209,10 @@ public:
                         float breathe = 0.86f + 0.14f * FastSin(gb.drift_phase);
                         gb.g = gb.peak_g * gb.env * breathe;
                         if (gb.g > tuning::kBridgeThreshold) {
-                            live_g[gb.a][gb.b] = std::max(live_g[gb.a][gb.b], gb.g);
-                            live_g[gb.b][gb.a] = live_g[gb.a][gb.b];
-                            eff_live_p[gb.a] = std::max(eff_live_p[gb.a], gb.g);
-                            eff_live_p[gb.b] = std::max(eff_live_p[gb.b], gb.g);
-                            if (live_touched < 2) live_touched = 2;
+                            ghost_g[gb.a][gb.b] = std::max(ghost_g[gb.a][gb.b], gb.g);
+                            ghost_g[gb.b][gb.a] = ghost_g[gb.a][gb.b];
+                            ghost_p[gb.a] = std::max(ghost_p[gb.a], gb.g);
+                            ghost_p[gb.b] = std::max(ghost_p[gb.b], gb.g);
                         }
                     }
                 } else if (intensity > 0.05f && sig_drive > 0.05f) {
@@ -392,6 +394,7 @@ public:
                     if (total_g > tuning::kBridgeThreshold && !((i == NodeGnd && j == NodeVcc) || (i == NodeVcc && j == NodeGnd))) {
                         total_g = std::clamp(total_g * 0.5f * (pad_mod[i] + pad_mod[j]), 0.0f, 1.0f);
                     }
+                    total_g = std::max(total_g, ghost_g[i][j]);
                     _conductance[i][j] = total_g;
                     _conductance[j][i] = total_g;
 
@@ -421,7 +424,7 @@ public:
                     if (total_g > tuning::kBridgeThreshold && !((i == NodeGnd && j == NodeVcc) || (i == NodeVcc && j == NodeGnd))) {
                         total_g = std::clamp(total_g * 0.5f * (pad_mod[i] + pad_mod[j]), 0.0f, 1.0f);
                     }
-                    total_g = std::min(1.0f, total_g);
+                    total_g = std::min(1.0f, std::max(total_g, ghost_g[i][j]));
                     _conductance[i][j] = total_g;
                     _conductance[j][i] = total_g;
 
@@ -455,6 +458,7 @@ public:
             if (eff_p > tuning::kTouchThreshold) {
                 eff_p = std::clamp(eff_p * pad_mod[i], tuning::kTouchThreshold + 0.01f, 1.0f);
             }
+            eff_p = std::max(eff_p, ghost_p[i]);
             _pressures[i] = eff_p;
             sum_p += eff_p;
             if (eff_p > tuning::kTouchThreshold) {
