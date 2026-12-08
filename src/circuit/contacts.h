@@ -142,10 +142,10 @@ public:
                 ? std::clamp((starve - 0.62f) / 0.38f, 0.0f, 1.0f)
                 : (over_ghost ? std::clamp((overvolt - 0.62f) / 0.38f, 0.0f, 1.0f) : 0.0f);
 
-            // Only physically adjacent pad pairs (never RST + GND)
+            // Only musical, non-muting pairs (never OUT/AMP/MIX/RST/VCC <-> GND)
             static constexpr uint8_t kAdjStarve[8][2] = {
-                {NodeOsc, NodeFlt}, {NodeFlt, NodeAmp}, {NodeFlt, NodeGnd}, {NodeDly, NodeGnd},
-                {NodeDly, NodeFbk}, {NodeClk, NodeDly}, {NodeMix, NodeFlt}, {NodeAmp, NodeGnd},
+                {NodeOsc, NodeFlt}, {NodeFlt, NodeAmp}, {NodeClk, NodeGnd}, {NodeDly, NodeGnd},
+                {NodeDly, NodeFbk}, {NodeClk, NodeDly}, {NodeMix, NodeFlt}, {NodeOsc, NodeAmp},
             };
             // High-voltage beat-breaking delay/clock glitch pool (DLY+GND skips, CLK+DLY stutter, DLY+FBK micro-loops, DLY+VCC scatter, CLK+RST reverse blips)
             static constexpr uint8_t kAdjOver[8][2] = {
@@ -221,9 +221,14 @@ public:
                                 uint8_t cands[8];
                                 uint8_t nc = 0;
                                 for (uint8_t j = 0; j < 10; ++j) {
-                                    if (j != src && NodeTable::IsAdjacent(src, j) &&
-                                        !((src == NodeRst && j == NodeGnd) || (src == NodeGnd && j == NodeRst)) &&
-                                        !((src == NodeVcc && j == NodeGnd) || (src == NodeGnd && j == NodeVcc))) {
+                                    bool is_mute_gnd = (src == NodeGnd || j == NodeGnd) &&
+                                                       (src == NodeRst || j == NodeRst ||
+                                                        src == NodeVcc || j == NodeVcc ||
+                                                        src == NodeAmp || j == NodeAmp ||
+                                                        src == NodeFlt || j == NodeFlt ||
+                                                        src == NodeMix || j == NodeMix ||
+                                                        src == NodeOut || j == NodeOut);
+                                    if (j != src && NodeTable::IsAdjacent(src, j) && !is_mute_gnd) {
                                         cands[nc++] = j;
                                     }
                                 }
