@@ -45,9 +45,8 @@ constexpr Bend kMasterBendTable[] = {
     // DLY - GND: Buffer address skip / bit shuffle
     BEND_PAIR(Dly, Gnd, Slot::DlySkip,        Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
-    // DLY - VCC: Delay write scatter & octave-up shimmer sparkle
+    // DLY - VCC: Multi-tap stereo cloud wash (pitch-locked wide stereo bloom)
     BEND_PAIR(Dly, Vcc, Slot::DlyScatter,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
-    BEND_PAIR(Dly, Vcc, Slot::DlySparkle,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // DLY - FBK: Delay feedback glitch and crossfeed modulation
     BEND_PAIR(Dly, Fbk, Slot::DlyFbkGlitch,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
@@ -72,7 +71,8 @@ constexpr Bend kMasterBendTable[] = {
     // -------------------------------------------------------------------------
     // Clock / Speed
     BEND_PAIR(Clk, Gnd, Slot::DlyBrake,       Sig::One,      1.70f, When::Always, Flag::NoBleed),
-    BEND_PAIR(Vcc, Clk, Slot::ClkOverclock,   Sig::One,      1.00f, When::Always, Flag::None),
+    BEND_PAIR(Vcc, Clk, Slot::ClkOverclock,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
+    BEND_PAIR(Vcc, Clk, Slot::DlySparkle,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
     // OSC <-> CLK: Pitch vibrato, analog chorus, and clock FM
     BEND_PAIR(Osc, Clk, Slot::DlyClockFm,     Sig::One,      0.85f, When::Always, Flag::NoBleed),
     BEND_PAIR(Osc, Clk, Slot::OscRunglerLock, Sig::One,      1.00f, When::Rnd,    Flag::None),

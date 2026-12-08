@@ -168,11 +168,12 @@ public:
             }
         }
         // Keep delay clock locked at 1.0x across normal VCC range (~0.18..0.82) for tight drum syncs;
-        // only droop or overclock in the true outer voltage extremes!
+        // only droop or overclock in the true outer voltage extremes! (CLK+VCC shimmer uses Bode +1 oct directly)
         float ext_droop = (state.vcc < 0.30f) ? ((0.30f - state.vcc) / 0.30f) : 0.0f;
         float ext_over  = (state.overvolt > 0.62f) ? ((state.overvolt - 0.62f) / 0.38f) : 0.0f;
         float vcc_clk_mult = (1.0f - ext_droop * 0.55f) * state.inrush_pitch * (1.0f + ext_over * 0.35f) * (1.0f + state.floating_gnd * ext_droop * 0.25f);
-        state.delay_regs.clock.rate *= (1.0f + overclock * 0.50f) * std::clamp(vcc_clk_mult, 0.12f, 2.0f);
+        float overclock_mult = state.delay_regs.time.bode_active ? 1.0f : (1.0f + overclock * 0.50f);
+        state.delay_regs.clock.rate *= overclock_mult * std::clamp(vcc_clk_mult, 0.12f, 2.0f);
 
         if (state.topology.lissajous_cloud) {
             state.delay_regs.feedback.crossfeed = std::max(state.delay_regs.feedback.crossfeed, 0.70f);

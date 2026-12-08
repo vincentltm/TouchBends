@@ -647,17 +647,11 @@ public:
 
         if (_smooth_amount > 0.005f) {
             if (ctx.vcc >= 0.45f) {
-                // Lush, pressure-blended +1 octave Bode shimmer (keeps fundamental warm & loud at MIX = 100%)
-                reg.time.bode_active = true;
-                reg.time.bode_shift = 12.0f;
-                reg.time.bode_mix = _smooth_amount * 0.58f;
-
-                // Gentle stereo crossfeed bloom & subtle feedback sustain (no harsh runaway aliasing)
-                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.15f), 0.94f);
-                reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.55f);
-
-                // Gently brighten feedback low-pass without choking lows
-                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.25f, 0.30f, 0.96f);
+                // DLY + VCC: Multi-Tap Stereo Cloud / Wash (pitch-locked wide ambient expansion)
+                reg.time.stereo_split = std::max(reg.time.stereo_split, _smooth_amount * 0.90f);
+                reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.85f);
+                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.22f), 0.95f);
+                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.30f, 0.30f, 0.97f);
                 _ghost_held = false;
             } else {
                 // Starved rail: Ghost memory address jump (1.5s - 3.5s in the past)
@@ -693,17 +687,43 @@ private:
 };
 
 // =============================================================================
-// Sparkle Controller (Pitch Shift & Crossfeed)
+// Sparkle Controller (CLK + VCC: Continuous +1 Octave Bode Shimmer)
 // =============================================================================
 class SparkleController {
 public:
+    void Reset() {
+        _smooth_amount = 0.0f;
+    }
+
     void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
         (void)ctx;
-        if (amount > 0.02f) {
-            // Stereo crossfeed bloom (octave shimmer handled cleanly by Scatter's Bode reader)
-            reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, amount * 0.65f);
+        if (amount > 0.008f) {
+            _smooth_amount += 0.10f * (amount - _smooth_amount);
+        } else {
+            _smooth_amount += 0.10f * (0.0f - _smooth_amount);
+            if (_smooth_amount < 0.005f) {
+                _smooth_amount = 0.0f;
+            }
+        }
+
+        if (_smooth_amount > 0.005f) {
+            // Smooth, pressure-blended +1 octave shimmer (keeps warm unison body underneath)
+            reg.time.bode_active = true;
+            reg.time.bode_shift = 12.0f;
+            reg.time.bode_mix = _smooth_amount * 0.62f;
+
+            // Gentle stereo bloom & bright sustain
+            reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.55f);
+            reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.15f), 0.94f);
+            reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.25f, 0.30f, 0.96f);
+        } else {
+            reg.time.bode_active = false;
+            reg.time.bode_mix = 0.0f;
         }
     }
+
+private:
+    float _smooth_amount{0.0f};
 };
 
 // =============================================================================
