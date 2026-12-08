@@ -20,7 +20,7 @@ struct ControlFrame {
     float s35_fbk{0.40f};  // S35 Pot: Delay Feedback (Pad 09 FBK)
 
     float s36_osc{0.25f};  // S36 Left Fader: Probe Oscillator Pitch (Pad 03 OSC)
-    float s37_vcc{1.00f};  // S37 Right Fader: Power Rail / Starve (Pad 07 VCC)
+    float s37_vcc{0.50f};  // S37 Right Fader: Power Rail / Starve / Overvolt (0.50 = nominal 9V)
 
     // Hardware Switches
     uint8_t osc_mode{1};   // 0 = Sin, 1 = Saw, 2 = Rnd
