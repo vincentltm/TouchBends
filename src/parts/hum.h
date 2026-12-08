@@ -179,28 +179,50 @@ public:
 
         if (hi_vibe > 0.001f) {
             float o2 = hi_vibe * hi_vibe;
-            // 1) Subtle stressed switching-regulator / coil whine (2.8..4.8 kHz, softly drifting)
-            _whine_drift = std::clamp(_whine_drift * 0.9994f + white * 0.0008f, -1.0f, 1.0f);
-            float whine_hz = 2850.0f + hi_vibe * 1950.0f + _whine_drift * 90.0f;
-            _whine_phase += whine_hz * kTwoPi * (1.0f / 48000.0f);
-            if (_whine_phase >= kTwoPi) _whine_phase -= kTwoPi;
-            float coil_whine = FastSin(_whine_phase) * (0.011f * o2);
+            // Subtle warm 100 Hz rectifier hum + faint thermal floor (no sustained high whine)
+            float tx_buzz = FastSin(_phase * 2.0f) * (0.008f * o2);
+            float thermal = _lp_hiss * (0.006f * o2);
 
-            // 2) 100 Hz overdriven transformer/rectifier buzz + thermal noise floor
-            float tx_buzz = (FastSin(_phase * 2.0f) * 0.7f + FastSin(_phase * 3.0f) * 0.3f) * (0.020f * o2);
-            float thermal = white * (0.010f * o2);
-
-            // 3) Sparse ESD static ticks / micro-arcs (1..5 Hz crisp snaps)
-            if ((_crackle_rng & 0xFFFFu) < static_cast<uint32_t>(2.0f + 9.0f * o2)) {
-                _arc_env = (0.055f + 0.065f * hi_vibe) * (0.5f + 0.5f * std::abs(white));
+            // Random overvoltage artifacts: dry ESD pops, short cap-sizzle bursts, and tiny stray CMOS blips
+            if (_arc_env <= 0.0005f && (_crackle_rng & 0xFFFFu) < static_cast<uint32_t>(4.0f + 22.0f * o2)) {
+                uint32_t kind = (_crackle_rng >> 16) & 3u;
                 _arc_sign = (_crackle_rng & 0x10000u) ? 1.0f : -1.0f;
+                if (kind == 0u || kind == 1u) {
+                    // Crisp dry ESD static pop / snap (1-3ms)
+                    _arc_env = (0.06f + 0.09f * hi_vibe) * (0.45f + 0.55f * std::abs(white));
+                    _whine_drift = 0.0f; // pop mode
+                } else if (kind == 2u) {
+                    // Short capacitor crackle / sizzle burst (6-15ms)
+                    _arc_env = (0.045f + 0.06f * hi_vibe) * (0.5f + 0.5f * std::abs(white));
+                    _whine_drift = 1.0f; // sizzle mode
+                } else {
+                    // Brief stray CMOS micro-blip (5-12ms damped zap)
+                    _arc_env = (0.04f + 0.055f * hi_vibe) * (0.5f + 0.5f * std::abs(white));
+                    _whine_drift = 2.0f; // micro-blip mode
+                    _whine_phase = 0.0f;
+                    _mb_tone_phase = (650.0f + static_cast<float>((_crackle_rng >> 8) & 0x7FFu) * 1.4f) * kTwoPi * (1.0f / 48000.0f);
+                }
             }
             float arc_sig = 0.0f;
             if (_arc_env > 0.0002f) {
-                arc_sig = (_arc_sign * 0.65f + white * 0.35f) * _arc_env;
-                _arc_env *= 0.94f;
+                if (_whine_drift < 0.5f) {
+                    // Dry pop
+                    arc_sig = (_arc_sign * 0.72f + white * 0.28f) * _arc_env;
+                    _arc_env *= 0.90f;
+                } else if (_whine_drift < 1.5f) {
+                    // Cap sizzle burst
+                    arc_sig = (white * 0.65f + _crackle_filter * 0.85f) * _arc_env;
+                    _arc_env *= 0.994f;
+                } else {
+                    // Tiny CMOS micro-blip
+                    _whine_phase += _mb_tone_phase;
+                    if (_whine_phase >= kTwoPi) _whine_phase -= kTwoPi;
+                    _mb_tone_phase *= 0.9992f;
+                    arc_sig = FastSin(_whine_phase) * _arc_env;
+                    _arc_env *= 0.993f;
+                }
             }
-            rail_vibe_audio += coil_whine + tx_buzz + thermal + arc_sig;
+            rail_vibe_audio += tx_buzz + thermal + arc_sig;
         }
 
         float starve_buzz = buzz + (buzz * buzz - 0.5f) * starve * 0.50f;
