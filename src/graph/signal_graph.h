@@ -167,8 +167,12 @@ public:
                 _clock.PrepareBlockHz(_clock.Rate() * brake_factor);
             }
         }
-        float vcc_clk_mult = (0.35f + 0.65f * state.vcc) * state.inrush_pitch * (1.0f + state.overvolt * 0.45f) * (1.0f + state.floating_gnd * 0.22f);
-        state.delay_regs.clock.rate *= (1.0f + overclock * 0.50f) * std::clamp(vcc_clk_mult, 0.08f, 2.0f);
+        // Keep delay clock locked at 1.0x across normal VCC range (~0.18..0.82) for tight drum syncs;
+        // only droop or overclock in the true outer voltage extremes!
+        float ext_droop = (state.vcc < 0.30f) ? ((0.30f - state.vcc) / 0.30f) : 0.0f;
+        float ext_over  = (state.overvolt > 0.62f) ? ((state.overvolt - 0.62f) / 0.38f) : 0.0f;
+        float vcc_clk_mult = (1.0f - ext_droop * 0.55f) * state.inrush_pitch * (1.0f + ext_over * 0.35f) * (1.0f + state.floating_gnd * ext_droop * 0.25f);
+        state.delay_regs.clock.rate *= (1.0f + overclock * 0.50f) * std::clamp(vcc_clk_mult, 0.12f, 2.0f);
 
         if (state.topology.lissajous_cloud) {
             state.delay_regs.feedback.crossfeed = std::max(state.delay_regs.feedback.crossfeed, 0.70f);
