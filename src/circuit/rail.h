@@ -77,6 +77,11 @@ public:
         }
         _inrush_pitch += 0.012f * (1.0f - _inrush_pitch);
 
+        // Direct VCC-GND finger short collapses overvoltage immediately
+        if (direct_gnd_short > 0.05f) {
+            _overvolt *= (1.0f - direct_gnd_short);
+        }
+
         // Physical internal battery impedance: rises non-linearly as battery starves
         float starve_factor = 1.0f - _fader_vcc;
         float r_internal = 0.025f + 0.55f * (starve_factor * starve_factor);
@@ -86,6 +91,11 @@ public:
         // Dynamic Kirchhoff network DC pull effect on the battery
         float pull_effect = (network_vcc_pull < 0.0f) ? (network_vcc_pull * 0.35f) : (network_vcc_pull * 0.20f);
         float v_source = std::clamp(_fader_vcc + pull_effect, 0.005f, 1.0f);
+        if (direct_gnd_short > 0.05f) {
+            // Finger bridging VCC directly to GND drags the rail down into brownout proportional to pressure
+            v_source *= (1.0f - 0.84f * direct_gnd_short);
+            if (v_source < 0.03f) v_source = 0.03f;
+        }
 
         // Stochastic hysteretic amplifier latch-up thresholds (only fully cuts out near bottom ~3-5%)
         float jitter = (_cap_voltage < 0.25f) ? (rnd_bi * 0.022f * starve_factor) : 0.0f;
@@ -107,7 +117,7 @@ public:
 
         // Direct ground short (finger bridge directly between VCC and GND)
         if (direct_gnd_short > 0.05f) {
-            i_load += direct_gnd_short * 3.5f * _cap_voltage;
+            i_load += direct_gnd_short * (4.0f + 18.0f * direct_gnd_short) * _cap_voltage;
         }
 
         // Differential equation: C * (dv/dt) = I_charge - I_load
@@ -117,8 +127,9 @@ public:
         _cap_voltage = std::clamp(_cap_voltage + dv, 0.005f, 1.0f);
         _effective_vcc = _cap_voltage;
 
-        // Floating ground wander + faint 55 Hz ground-loop hum when rail starves
-        float float_amt = (starve_factor > 0.22f) ? ((starve_factor - 0.22f) / 0.78f) : 0.0f;
+        // Floating ground wander + faint 55 Hz ground-loop hum when rail starves or is shorted
+        float eff_starve = std::max(starve_factor, 1.0f - _cap_voltage);
+        float float_amt = (eff_starve > 0.22f) ? ((eff_starve - 0.22f) / 0.78f) : 0.0f;
         if (float_amt > 0.001f) {
             _gnd_wander = std::clamp(_gnd_wander * 0.992f + rnd_bi * 0.022f * float_amt, -0.45f, 0.45f);
             _hum_phase += 55.0f * dt;
@@ -130,9 +141,10 @@ public:
             _floating_gnd *= 0.92f;
         }
 
-        // Motorboat pulse: tracks dynamic relaxation voltage deflection when starved
-        if (_fader_vcc < 0.34f && external_load > 0.05f) {
-            float starve_intensity = (0.34f - _fader_vcc) * 2.94f;
+        // Motorboat pulse: tracks dynamic relaxation voltage deflection when starved or shorted
+        float eff_v = std::min(_fader_vcc, _cap_voltage);
+        if (eff_v < 0.34f && (external_load > 0.05f || direct_gnd_short > 0.05f)) {
+            float starve_intensity = (0.34f - eff_v) * 2.94f;
             float dip = std::clamp((v_turn_on - _cap_voltage) / (v_turn_on - v_cutoff + 0.001f), 0.0f, 1.0f);
             _motorboat_pulse += 0.25f * (dip * starve_intensity - _motorboat_pulse);
         } else {

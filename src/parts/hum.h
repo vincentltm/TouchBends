@@ -62,7 +62,7 @@ public:
                     _ms_type = (roll & 1) ? 1 : 2; // Chirps & high squeals
                 }
 
-                _ms_env = 0.045f * ms_activity;
+                _ms_env = (0.06f + 0.14f * ms_activity) * ms_activity;
                 _ms_phase = 0.0f;
 
                 if (_ms_type == 0) {
