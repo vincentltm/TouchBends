@@ -91,8 +91,9 @@ constexpr Bend kMasterBendTable[] = {
     // DLY - MIX: Memory bus short / data hold
     BEND_PAIR(Dly, Mix, Slot::DlyDataShort,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
-    // VCC Overdrive & Wavefolding
-    BEND_PAIR(Vcc, Amp, Slot::FltWavefold,    Sig::One,      1.00f, When::Always,  Flag::NoBleed),
+    // VCC Overdrive & Envelope-Sensitive Wavefolding (warm baseline + dynamic InEnv harmonics)
+    BEND_PAIR(Vcc, Amp, Slot::FltWavefold,    Sig::One,      0.38f, When::Always,  Flag::NoBleed),
+    BEND_PAIR(Vcc, Amp, Slot::FltWavefold,    Sig::InEnv,    1.15f, When::Always,  Flag::NoBleed),
     BEND_PAIR(Vcc, Amp, Slot::PreampDrive,    Sig::One,      0.60f, When::Always,  Flag::None),
     BEND_PAIR(Vcc, Amp, Slot::PreampBias,     Sig::One,      0.35f, When::Always,  Flag::None),
     BEND_PAIR(Vcc, Flt, Slot::FltCutoff,      Sig::One,      4.00f, When::Always,  Flag::NoBleed),

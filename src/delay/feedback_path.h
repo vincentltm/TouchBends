@@ -58,6 +58,7 @@ public:
         }
         _infinite_hold = reg.infinite_hold;
         _larsen_howl = reg.larsen_howl;
+        _env_duck = std::clamp(reg.env_duck, 0.0f, 1.0f);
         // Classic ping-pong crossfeed (0.0 = pure stereo dual delay, 1.0 = full ping-pong channel swap)
         float cross = std::clamp(reg.crossfeed, 0.0f, 1.0f);
         _cross_dir = 1.0f - cross;
@@ -137,8 +138,16 @@ public:
             };
         }
 
-        // Output wet repeats
-        _wet_out = crossed;
+        // Output wet repeats (with smooth envelope ducking / bloom when DLY+IN or FBK+MIX is active)
+        if (__builtin_expect(_env_duck > 0.01f, 0)) {
+            float duck_target = 1.0f - _env_duck * std::clamp((in_env - 0.04f) * 1.45f, 0.0f, 0.52f);
+            float duck_rate = (duck_target < _duck_gain) ? 0.008f : 0.00028f; // fast duck ~2.5ms, musical bloom ~75ms
+            _duck_gain += duck_rate * (duck_target - _duck_gain);
+            _wet_out = crossed * _duck_gain;
+        } else {
+            _duck_gain += 0.002f * (1.0f - _duck_gain);
+            _wet_out = crossed;
+        }
 
         // Linear ramped feedback gain
         _smooth_gain += _inc_gain;
@@ -237,6 +246,8 @@ private:
     float _erode_g1{1.0f};
     float _erode_g2{0.0f};
     float _larsen_howl{0.0f};
+    float _env_duck{0.0f};
+    float _duck_gain{1.0f};
     bool  _infinite_hold{false};
     bool  _mud_decim{false};
     bool  _larsen_active{false};

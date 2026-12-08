@@ -26,6 +26,7 @@ struct DelayContext {
     bool     pendulum_slice{false};
     bool     is_latched{false};
     float    in_env{0.0f};
+    float    in_transient{0.0f};
     float    brake_amount{0.0f};
     float    knob_clk{0.5f};
     float    clk_rate{1.0f};
@@ -473,9 +474,18 @@ public:
             if (_retrigger_timer > 0) _retrigger_timer--;
 
             bool is_beat = ctx.clk_beat && (_retrigger_timer == 0);
+            bool is_transient = (!is_osc_stutter && ctx.in_transient > 0.24f && _retrigger_timer == 0);
             _prev_phase = ctx.osc_phase;
 
-            if (is_beat && !_beat_latched) {
+            if (is_transient) {
+                // Transient-synced beat chop: lock stutter anchor cleanly to incoming drum/pluck hits (no pitch shift)
+                _retrigger_timer = 18; // ~24ms transient cooldown so a single hit triggers once
+                _stutter_anchor = reg.time.offset;
+                _beat_counter = 0;
+                _is_looping = true;
+                _repeats_left = (prob >= 0.85f) ? 999 : (1 + static_cast<int>(prob * 3.0f));
+                reg.time.RequestJump(_stutter_anchor, 192, slice_len);
+            } else if (is_beat && !_beat_latched) {
                 _beat_latched = true;
                 _beat_counter++;
                 _retrigger_timer = 9; // ~12ms cooldown at 750Hz block rate
@@ -651,8 +661,11 @@ public:
                 reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.40f, 0.05f, 0.95f);
                 reg.feedback.tone_hp = std::min(reg.feedback.tone_hp + _smooth_amount * 0.25f, 0.40f);
 
-                // Address scatter micro-jumps on firm presses (> 0.40 pressure)
-                if (_smooth_amount > 0.40f) {
+                // Address scatter micro-jumps on firm presses (> 0.35 pressure), accelerated by IN transients
+                if (_smooth_amount > 0.35f) {
+                    if (ctx.in_transient > 0.30f && _scatter_timer > 4) {
+                        _scatter_timer = 0;
+                    }
                     if (_scatter_timer > 0) {
                         _scatter_timer--;
                     } else {
@@ -763,24 +776,28 @@ public:
             }
             reg.time.loop_len = _smooth_len;
 
-            // Buffer address ratcheting with CD-skip laser slip:
+            // Buffer address ratcheting with CD-skip laser slip (also fires crisply on IN transients):
             _repeat_cnt++;
             uint16_t blocks_per_repeat = static_cast<uint16_t>(_smooth_len * (1.0f / 64.0f));
             if (blocks_per_repeat < 8) blocks_per_repeat = 8;
-            if (_repeat_cnt >= blocks_per_repeat * _target_repeats) {
+            bool transient_skip = (ctx.in_transient > 0.28f && _repeat_cnt >= 14);
+            if (_repeat_cnt >= blocks_per_repeat * _target_repeats || transient_skip) {
                 _repeat_cnt = 0;
                 _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
                 _target_repeats = 2 + (_rng % 4); // 2 to 5 loop repeats
 
                 float jump_delta = ((_rng & 1) ? 1.5f : -1.25f) * _smooth_len;
-                // Add CD laser skip slip (+/-1024 samples) under firm touch
-                if (_smooth_amount > 0.35f) {
+                // Add CD laser skip slip (+/-1024 samples) under firm touch or strong transient
+                if (_smooth_amount > 0.35f || transient_skip) {
                     jump_delta += ((_rng & 2) ? 1024.0f : -1024.0f);
                 }
                 float target_offset = std::clamp(reg.time.offset + jump_delta,
                                                  tuning::kMinDelaySamples,
                                                  static_cast<float>(tuning::kDelayFrames - 4800));
                 reg.time.RequestJump(target_offset, 256, _smooth_len);
+                if (transient_skip && _sputter_timer == 0) {
+                    _sputter_timer = 3 + (_rng % 3); // crisp transient bit-fracture pop
+                }
             }
 
             // Intermittent contact attenuation and cautious low-bit fracture:
@@ -804,8 +821,9 @@ public:
                     reg.data.stuck_mask = 0;
                 }
 
-                // Probability of sputter dip scales gently with touch firmness
-                uint16_t threshold = static_cast<uint16_t>(100.0f * _smooth_amount);
+                // Probability of sputter dip scales with touch firmness & live audio energy (quiet tails stay clean)
+                float env_scale = 0.45f + 1.15f * std::min(1.0f, ctx.in_env * 2.0f);
+                uint16_t threshold = static_cast<uint16_t>(100.0f * _smooth_amount * env_scale);
                 if (sputter_roll < threshold) {
                     _sputter_timer = 2 + (_rng % 4); // 2 to 5 blocks (~3-6ms gentle dip)
                 }
@@ -1137,7 +1155,10 @@ public:
             // Stereo channel offset
             reg.time.stereo_split = std::max(reg.time.stereo_split, amt * (0.35f + fbk_knob * 0.55f));
 
-            // Granular address offsets:
+            // Granular address offsets (IN transients snap a fresh harmonic jump on the hit):
+            if (ctx.in_transient > 0.28f && _scatter_timer > 6) {
+                _scatter_timer = 0;
+            }
             if (_scatter_timer > 0) {
                 _scatter_timer--;
             } else {
@@ -1219,7 +1240,12 @@ public:
     void Update(const AmountBus& amounts,
                 bool is_frozen,
                 DelayRegisters& regs,
-                const DelayContext& ctx) {
+                const DelayContext& ctx_in) {
+        // Compute fast pitch-locked input transient detector (fast in_env vs slow baseline)
+        _env_slow += ((ctx_in.in_env > _env_slow) ? 0.015f : 0.04f) * (ctx_in.in_env - _env_slow);
+        DelayContext ctx = ctx_in;
+        ctx.in_transient = std::clamp((ctx.in_env - _env_slow) * 3.5f, 0.0f, 1.0f);
+
         _freeze.Update(is_frozen, regs, ctx);
         _reverse.Update(amounts.Get(Slot::DlyReverse), regs, ctx);
         _brake.Update(amounts.Get(Slot::DlyBrake), regs, ctx);
@@ -1245,7 +1271,7 @@ public:
             regs.time.stereo_split = std::max(regs.time.stereo_split, stereo_split);
         }
 
-        // Feedback amounts
+        // Feedback amounts & dynamic wet-tail ducking/bloom on DLY+IN and FBK+MIX
         float ping_pong = amounts.Get(Slot::DlyPingPong);
         if (ping_pong > 0.001f) {
             regs.feedback.crossfeed = std::max(regs.feedback.crossfeed, ping_pong);
@@ -1255,6 +1281,8 @@ public:
         regs.feedback.drain         = amounts.Get(Slot::DlyFeedbackDrain);
         regs.feedback.infinite_hold = (amounts.Get(Slot::DlyInfiniteHold) > 0.05f);
         regs.feedback.larsen_howl   = amounts.Get(Slot::DlyLarsenHowl);
+        float duck_amt = std::max(ping_pong * 0.85f, regs.feedback.infinite_hold ? 0.75f : 0.0f);
+        regs.feedback.env_duck      = std::max(regs.feedback.env_duck, duck_amt);
 
         // Anti-filter reconstruction bypass bend:
         // Reconstruction filter bypass on DLY/CLK bends
@@ -1279,6 +1307,7 @@ private:
     RestartController     _restart;
     FbkGlitchController   _fbk_glitch;
     HealthController      _health;
+    float                 _env_slow{0.0f};
 };
 
 } // namespace bends

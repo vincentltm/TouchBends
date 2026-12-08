@@ -73,6 +73,7 @@ struct FeedbackRegisters {
     float drain{0.0f};         // Shunt feedback to ground (FBK-GND)
     bool  infinite_hold{false};// Exact unity gain infinite loop bed (FBK-MIX)
     float larsen_howl{0.0f};   // Acoustic resonant Larsen feedback (OUT-FBK)
+    float env_duck{0.0f};      // Dynamic wet-tail ducking / bloom from IN envelope (DLY-IN, FBK-MIX)
 };
 
 struct DelayRegisters {
