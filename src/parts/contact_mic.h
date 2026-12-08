@@ -153,7 +153,7 @@ public:
         return (v_rub10 > 0.002f) || (p10 > 0.02f) || _tap.active || (_arcing_motion > 0.002f) || (std::abs(_lp_damp) >= 1e-4f);
     }
 
-    __attribute__((always_inline)) inline void Process(float p10, float v_rub10, float& out_mic) {
+    __attribute__((noinline)) void Process(float p10, float v_rub10, float& out_mic) {
         // Quick idle bypass when no physical rub/tap excitation, touch pressure, or arcing motion is present
         bool has_rub = (v_rub10 > 0.002f);
         bool has_touch = (p10 > 0.02f && v_rub10 > 0.002f);

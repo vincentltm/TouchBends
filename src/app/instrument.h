@@ -11,6 +11,7 @@
 #endif
 #include "dsp/itcm.h"
 #include <cmath>
+#include <new>
 
 namespace bends {
 
@@ -32,7 +33,10 @@ public:
 
         _led_brightness = 0.0f;
         _led_pwm_phase = 0.0f;
+        _led_override = -1.0f;
         _led_flicker_rng = 0x471A9B25u;
+        _block_state = BlockState{};
+        new (&_frame_buffer) FrameBuffer();
 
         _cpu_avg = 0.0f;
         _cpu_peak = 0.0f;

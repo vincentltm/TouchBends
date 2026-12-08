@@ -229,7 +229,7 @@ public:
     float EffectiveDrive() const { return _cached_drive_eff; }
 
 private:
-    __attribute__((always_inline)) inline float ProcessChannel(
+    __attribute__((noinline)) float ProcessChannel(
         float ext_in, DcBlocker& dc_block, float& slew_state,
         float blend_rm, float rm_carrier,
         float osc_in, float common_bias,

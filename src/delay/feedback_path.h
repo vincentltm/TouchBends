@@ -104,7 +104,7 @@ public:
         _inc_cross = (_target_cross - _smooth_cross) * kRampStep;
     }
 
-    __attribute__((always_inline)) inline Stereo Process(Stereo wet,
+    __attribute__((noinline)) Stereo Process(Stereo wet,
                                                          float osc_sig,
                                                          const FeedbackRegisters& /*reg*/ = {},
                                                          float delay_knob_u = 0.5f,

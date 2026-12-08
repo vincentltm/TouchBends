@@ -39,7 +39,7 @@ public:
         _vibe_timer = 18000;
     }
 
-    __attribute__((always_inline)) inline void Tick(float v_rail_eff, float starve, float standalone_p_gnd, float gnd_prox,
+    __attribute__((noinline)) void Tick(float v_rail_eff, float starve, float standalone_p_gnd, float gnd_prox,
                      float touched_nodes_sum, float amt_microsounds, float& out_hum, float overvolt = 0.0f, float in_env = 0.0f) {
         float eff_prox = std::max(0.0f, (gnd_prox - 0.10f) / 0.90f);
 

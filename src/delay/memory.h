@@ -59,7 +59,7 @@ public:
     inline float WritePos() const { return static_cast<float>(_write_idx) + _write_frac; }
     inline bool IsClearing() const { return _clearing; }
 
-    __attribute__((always_inline)) inline void Write(Stereo s, bool write_enable, float rot_depth, float speed = 1.0f) {
+    __attribute__((noinline)) void Write(Stereo s, bool write_enable, float rot_depth, float speed = 1.0f) {
         if (!_buffer || _clearing) return;
         s.l = std::clamp(s.l, -4.0f, 4.0f);
         s.r = std::clamp(s.r, -4.0f, 4.0f);
@@ -137,7 +137,7 @@ public:
         }
     }
 
-    __attribute__((always_inline)) inline void Overdub(float abs_pos, Stereo s, float decay = 0.55f, float rot_depth = 0.0f) {
+    __attribute__((noinline)) void Overdub(float abs_pos, Stereo s, float decay = 0.55f, float rot_depth = 0.0f) {
         if (!_buffer || _clearing) return;
         s.l = daisysp::fclamp(s.l, -4.0f, 4.0f);
         s.r = daisysp::fclamp(s.r, -4.0f, 4.0f);
@@ -173,7 +173,7 @@ public:
         };
     }
 
-    __attribute__((always_inline)) inline Stereo ReadDistance(float distance_samples) const {
+    __attribute__((noinline)) Stereo ReadDistance(float distance_samples) const {
         if (__builtin_expect(!_buffer || _clearing, 0)) return {0.0f, 0.0f};
         float exact_pos = (static_cast<float>(_write_idx) + _write_frac) - distance_samples;
         int32_t i_pos = static_cast<int32_t>(exact_pos);

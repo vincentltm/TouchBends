@@ -15,7 +15,8 @@ using namespace bends;
 
 static DaisySeed   hw;
 static Touch       touch;
-static Instrument DTCM_MEM_SECTION instrument;
+alignas(16) static uint8_t DTCM_MEM_SECTION g_instrument_storage[sizeof(Instrument)];
+static Instrument& instrument = *reinterpret_cast<Instrument*>(g_instrument_storage);
 
 // External SDRAM stereo delay buffer (2^20 stereo frames = 21.85s @ 48kHz stereo = 8 MB in SDRAM)
 static Stereo DSY_SDRAM_BSS g_sdram_delay_buffer[tuning::kDelayFrames];

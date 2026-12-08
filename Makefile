@@ -1,6 +1,6 @@
 TARGET = touchbends
-OPT = -Os -flto
-LDFLAGS += -flto
+OPT = -Oz -flto
+LDFLAGS += -flto -Oz -flto-partition=one
 CPP_STANDARD = -std=gnu++17
 C_DEFS += -DDAISY_NO_USB_HOST
 

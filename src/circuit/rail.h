@@ -37,7 +37,7 @@ public:
     }
 
     // Call at control rate (~750 Hz)
-    void ProcessControl(float fader_pos, float external_load, float network_vcc_pull, float direct_gnd_short = 0.0f) {
+    __attribute__((noinline)) void ProcessControl(float fader_pos, float external_load, float network_vcc_pull, float direct_gnd_short = 0.0f) {
         float raw = std::clamp(Sanitize(fader_pos, 0.5f), 0.0f, 1.0f);
         // Center-neutral VCC fader:
         //   0.50 = nominal clean 9V (fader_vcc = 1.0, overvolt = 0.0)
@@ -134,7 +134,7 @@ public:
             _gnd_wander = std::clamp(_gnd_wander * 0.992f + rnd_bi * 0.022f * float_amt, -0.45f, 0.45f);
             _hum_phase += 55.0f * dt;
             if (_hum_phase >= 1.0f) _hum_phase -= 1.0f;
-            float hum = std::sin(_hum_phase * 6.2831853f) * 0.08f * float_amt * float_amt;
+            float hum = FastSin(_hum_phase * kTwoPi) * 0.08f * float_amt * float_amt;
             _floating_gnd = _gnd_wander * (0.35f + 0.65f * float_amt) + hum;
         } else {
             _gnd_wander *= 0.96f;
@@ -161,14 +161,14 @@ public:
             _drift_phase_lo += (0.45f + 0.45f * lo_amt) * dt;
             if (_drift_phase_lo >= 1.0f) _drift_phase_lo -= 1.0f;
             _drift_walk = std::clamp(_drift_walk * 0.996f + rnd_bi * 0.004f * lo_amt, -1.0f, 1.0f);
-            float wow = std::sin(_drift_phase_lo * 6.2831853f) * 0.65f + _drift_walk * 0.35f;
+            float wow = FastSin(_drift_phase_lo * kTwoPi) * 0.65f + _drift_walk * 0.35f;
             _osc_drift = 1.0f + wow * (0.032f * lo_amt * lo_amt);
         } else if (hi_amt > 0.001f) {
             // High VCC: delicate, nervous thermal flutter (4.2-7.2 Hz, max ~±2.0% = ~±34 cents)
             _drift_phase_hi += (4.2f + 3.0f * hi_amt) * dt;
             if (_drift_phase_hi >= 1.0f) _drift_phase_hi -= 1.0f;
             _drift_walk = std::clamp(_drift_walk * 0.985f + rnd_bi * 0.015f * hi_amt, -1.0f, 1.0f);
-            float flutter = std::sin(_drift_phase_hi * 6.2831853f) * 0.55f + _drift_walk * 0.45f;
+            float flutter = FastSin(_drift_phase_hi * kTwoPi) * 0.55f + _drift_walk * 0.45f;
             _osc_drift = 1.0f + flutter * (0.020f * hi_amt * hi_amt);
         } else {
             _drift_walk *= 0.95f;

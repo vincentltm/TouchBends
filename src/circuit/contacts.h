@@ -3,6 +3,7 @@
 #include "circuit/nodes.h"
 #include "surface/frame.h"
 #include "tuning/tuning.h"
+#include "dsp/fast_math.h"
 #include <cmath>
 #include <algorithm>
 
@@ -58,7 +59,7 @@ public:
     }
 
     // Process touch surface contacts at block rate (750 Hz)
-    void Process(const ControlFrame& frame, float bend_depth = 1.0f, float starve = 0.0f, float overvolt = 0.0f, float audio_env = 0.0f) {
+    __attribute__((noinline)) void Process(const ControlFrame& frame, float bend_depth = 1.0f, float starve = 0.0f, float overvolt = 0.0f, float audio_env = 0.0f) {
         float sum_p = 0.0f;
         float sum_g = 0.0f;
 
@@ -202,7 +203,7 @@ public:
                         }
                     }
                     if (gb.active) {
-                        float breathe = 0.86f + 0.14f * std::sin(gb.drift_phase);
+                        float breathe = 0.86f + 0.14f * FastSin(gb.drift_phase);
                         gb.g = gb.peak_g * gb.env * breathe;
                         if (gb.g > tuning::kBridgeThreshold) {
                             live_g[gb.a][gb.b] = std::max(live_g[gb.a][gb.b], gb.g);

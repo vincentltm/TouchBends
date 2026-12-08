@@ -383,7 +383,7 @@ public:
         _rng = 0x82A1B3C4u;
     }
 
-    void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
+    __attribute__((noinline)) void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
         if (amount > 0.008f) {
             // Pressure smoothing
             _smooth_amount += 0.08f * (amount - _smooth_amount);
@@ -773,7 +773,7 @@ public:
         _rng = 0x4A5B6C7Du;
     }
 
-    void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
+    __attribute__((noinline)) void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
         if (amount > 0.008f) {
             _active = true;
             _hold_time++;
@@ -1191,7 +1191,7 @@ public:
         _rng = 0x9E3779B9u;
     }
 
-    void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
+    __attribute__((noinline)) void Update(float amount, DelayRegisters& reg, const DelayContext& ctx) {
         if (amount > 0.008f) {
             _active = true;
             _smooth_amount += 0.10f * (amount - _smooth_amount);

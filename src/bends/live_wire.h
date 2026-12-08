@@ -51,7 +51,7 @@ public:
         _mem_rng = 0x51A7B394u;
     }
 
-    __attribute__((always_inline)) inline TouchAffordance Process(const BlockState& state, float live_osc,
+    __attribute__((noinline)) TouchAffordance Process(const BlockState& state, float live_osc,
                                                                  float /*vcc*/, float /*starve*/) {
         int8_t alone_node = state.alone_node;
         if (__builtin_expect(alone_node < 0 && _active_node < 0 && _env <= 0.0001f && _smooth_pre <= 0.0001f &&

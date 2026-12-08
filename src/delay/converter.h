@@ -33,7 +33,7 @@ public:
                        data.brake_amount <= 0.01f);
     }
 
-    __attribute__((always_inline)) static inline Stereo ProcessDataBus(Stereo in, const DataRegisters& data, float clock_speed = 1.0f, bool enable_r2r = true) {
+    __attribute__((noinline)) static Stereo ProcessDataBus(Stereo in, const DataRegisters& data, float clock_speed = 1.0f, bool enable_r2r = true) {
         Stereo out = in;
         if (__builtin_expect(data.stuck_mask != 0, 0)) {
             out.l = ApplyBitFracture(out.l, data.stuck_mask);
@@ -50,7 +50,7 @@ public:
         return out;
     }
 
-    __attribute__((always_inline)) inline Stereo Process(Stereo in,
+    __attribute__((noinline)) Stereo Process(Stereo in,
                                                          float clock_speed,
                                                          const DataRegisters& data,
                                                          bool enable_r2r = true) {

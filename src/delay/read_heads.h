@@ -295,10 +295,10 @@ public:
         return w;
     }
 
-    __attribute__((always_inline)) inline Stereo Process(const DelayMemory& mem,
-                                                         float read_speed,
-                                                         float mod_offset,
-                                                         const TimeRegisters& time_reg) {
+    __attribute__((noinline)) Stereo Process(const DelayMemory& mem,
+                                             float read_speed,
+                                             float mod_offset,
+                                             const TimeRegisters& time_reg) {
         // Anti-crackle capacitive lag filter on head modulation (tracks audio-rate sweeps smoothly)
         constexpr float kModSlew = 0.08f;
         _smooth_mod += kModSlew * (mod_offset - _smooth_mod);

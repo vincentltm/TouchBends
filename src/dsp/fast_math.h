@@ -49,7 +49,7 @@ __attribute__((always_inline)) inline float FastSoftSat(float x) {
     return cx * (1.0f - 0.14814815f * cx * cx);
 }
 
-__attribute__((always_inline)) inline float FastPow2(float x) {
+__attribute__((noinline)) inline float FastPow2(float x) {
     if (__builtin_expect(!(x >= -30.0f), 0)) return (x != x) ? 1.0f : 0.0f;
     float clamped = std::min(x, 30.0f);
     int i = static_cast<int>(clamped);
@@ -74,7 +74,7 @@ __attribute__((always_inline)) inline float FastExp(float x) {
 }
 
 // Fast parabolic sine approximation on [-pi, pi] (~6 cycles)
-__attribute__((always_inline)) inline float FastSin(float rad) {
+__attribute__((noinline)) inline float FastSin(float rad) {
     float x = rad * (1.0f / kTwoPi);
     x -= static_cast<int>(x + (x >= 0.0f ? 0.5f : -0.5f));
     x *= kTwoPi;

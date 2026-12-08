@@ -90,7 +90,7 @@ struct Lofi {
         return Process(in, clock_speed, 0.0f);
     }
 
-    __attribute__((always_inline)) inline float Process(float in, float dynamic_speed, float filter_bypass = 0.0f) {
+    __attribute__((noinline)) float Process(float in, float dynamic_speed, float filter_bypass = 0.0f) {
         if (!active) {
             integrator = in; lp1 = in; lp2 = in; hold_sample = in;
             return in;

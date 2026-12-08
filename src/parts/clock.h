@@ -52,7 +52,7 @@ public:
         _block_beat = true;
     }
 
-    __attribute__((always_inline)) inline void Tick(float v_rail_eff, float fm_input, const ClockMods& mods,
+    __attribute__((noinline)) void Tick(float v_rail_eff, float fm_input, const ClockMods& mods,
                      uint8_t osc_mode, float osc_sig, float osc_ramp,
                      float& out_clk) {
         // Tempo clock runs independent of rail voltage sag
