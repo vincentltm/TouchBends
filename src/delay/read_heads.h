@@ -197,9 +197,10 @@ public:
             _bode_d_phi = std::abs(_bode_speed_delta) * (1.0f / kBodeWindow);
         }
 
-        // Stereo spread smoothing and precalculation
+        // Stereo spread & multi-tap smoothing and precalculation
         _smooth_split += 0.27f * (time_reg.stereo_split - _smooth_split);
         _smooth_skew  += 0.27f * (time_reg.skew - _smooth_skew);
+        _smooth_multi_tap += 0.15f * (std::clamp(time_reg.multi_tap, 0.0f, 1.0f) - _smooth_multi_tap);
         _has_stereo_split = (_smooth_split > 0.002f);
         _has_skew = (_smooth_skew > 0.5f);
         _has_stereo_spread = _has_stereo_split || _has_skew;
@@ -489,18 +490,28 @@ public:
                     Stereo sb = mem.ReadDistance(pos_b);
                     normal_out = sa * gain_a + sb * gain_b;
                 }
-                if (__builtin_expect(_has_stereo_spread, 0)) {
-                    float spread_d = _has_stereo_split ? _cached_haas_offset : _smooth_skew;
-                    normal_out.r = ProcessSpread(normal_out.r, spread_d);
-                }
             } else {
                 float pos_base = (_active_head == 0) ? _head_a : _head_b;
                 float pos = std::clamp(pos_base + eff_mod, tuning::kMinDelaySamples, kMaxDelay);
                 normal_out = mem.ReadDistance(pos);
-                if (__builtin_expect(_has_stereo_spread, 0)) {
-                    float spread_d = _has_stereo_split ? _cached_haas_offset : _smooth_skew;
-                    normal_out.r = ProcessSpread(normal_out.r, spread_d);
-                }
+            }
+            if (__builtin_expect(_smooth_multi_tap > 0.005f, 0)) {
+                // Two extra harmonic taps from the same delay memory (0.50x L-heavy, 0.75x R-heavy)
+                // Runs on both steady & crossfade paths so bends (CLK+DLY, DLY+GND, DLY+FBK) stay seamless!
+                float mt_base = (_active_head == 0) ? _head_a : _head_b;
+                float mt_pos = std::clamp(mt_base + eff_mod, tuning::kMinDelaySamples, kMaxDelay);
+                float p1 = std::clamp(mt_pos * 0.50f, tuning::kMinDelaySamples, kMaxDelay);
+                float p2 = std::clamp(mt_pos * 0.75f, tuning::kMinDelaySamples, kMaxDelay);
+                Stereo t1 = mem.ReadDistance(p1);
+                Stereo t2 = mem.ReadDistance(p2);
+                float m = _smooth_multi_tap;
+                float dry_keep = 1.0f - 0.25f * m;
+                normal_out.l = normal_out.l * dry_keep + (t1.l * 0.58f + t2.l * 0.24f) * m;
+                normal_out.r = normal_out.r * dry_keep + (t2.r * 0.58f + t1.r * 0.24f) * m;
+            }
+            if (__builtin_expect(_has_stereo_spread, 0)) {
+                float spread_d = _has_stereo_split ? _cached_haas_offset : _smooth_skew;
+                normal_out.r = ProcessSpread(normal_out.r, spread_d);
             }
         }
 
@@ -582,6 +593,7 @@ private:
     float    _smooth_anchor{0.0f};
     float    _smooth_split{0.0f};
     float    _smooth_skew{0.0f};
+    float    _smooth_multi_tap{0.0f};
     float    _bode_speed_delta{0.0f};
     float    _bode_d_phi{0.0f};
     bool     _has_stereo_split{false};

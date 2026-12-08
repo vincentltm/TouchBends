@@ -646,36 +646,23 @@ public:
         }
 
         if (_smooth_amount > 0.005f) {
+            // DLY + VCC: True Multi-Tap Stereo Cloud (0.50x L / 0.75x R taps from the same delay memory)
+            // Naturally degrades with low CLK and starved VCC as the same delay circuit breaks down!
+            reg.time.multi_tap = std::max(reg.time.multi_tap, _smooth_amount * 0.85f);
+            reg.time.stereo_split = std::max(reg.time.stereo_split, _smooth_amount * 0.75f);
+            reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.78f);
+
             if (ctx.vcc >= 0.45f) {
-                // DLY + VCC: Multi-Tap Stereo Cloud / Wash (pitch-locked wide ambient expansion)
-                reg.time.stereo_split = std::max(reg.time.stereo_split, _smooth_amount * 0.90f);
-                reg.feedback.crossfeed = std::max(reg.feedback.crossfeed, _smooth_amount * 0.85f);
-                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.22f), 0.95f);
-                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.30f, 0.30f, 0.97f);
+                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.20f), 0.94f);
+                reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.25f, 0.30f, 0.97f);
                 _ghost_held = false;
             } else {
-                // Starved rail: Ghost memory address jump (1.5s - 3.5s in the past)
-                reg.time.bode_active = false;
-
-                if (!_ghost_held) {
-                    _ghost_held = true;
-                    _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
-                    float ghost_delta = 72000.0f + static_cast<float>(_rng % 96000); // 1.5s to 3.5s in past
-                    float ghost_target = std::clamp(reg.time.offset + ghost_delta,
-                                                    tuning::kMinDelaySamples,
-                                                    static_cast<float>(tuning::kDelayFrames - 4800));
-                    reg.time.RequestJump(ghost_target, 128);
-                }
-
-                // Increase damping (lower alpha = darker, muffled tape memory) with pressure
-                reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.25f, 0.15f, 0.95f);
-                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.10f), 0.98f);
+                // Starved rail: darker, woozier multi-tap memory
+                reg.feedback.damp = std::clamp(reg.feedback.damp - _smooth_amount * 0.22f, 0.15f, 0.95f);
+                reg.feedback.gain = std::min(reg.feedback.gain * (1.0f + _smooth_amount * 0.12f), 0.96f);
             }
         } else {
-            if (_ghost_held) {
-                _ghost_held = false;
-                reg.time.RequestJump(reg.time.offset, 200);
-            }
+            _ghost_held = false;
         }
     }
 

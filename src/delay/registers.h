@@ -27,6 +27,7 @@ struct TimeRegisters {
     float mod_offset{0.0f};                 // Audio-rate head displacement (OSC/audio PM)
     float skew{0.0f};                       // Stereo head offset in samples (from DLY-FBK bend)
     float stereo_split{0.0f};               // Polyrhythmic stereo read head decoupling (0.0 to 1.0)
+    float multi_tap{0.0f};                  // Multi-tap stereo cloud blend (DLY+VCC: 0.50x L / 0.75x R taps)
     bool  has_loop{false};                  // Loop window active
     bool  is_chop{false};                   // True when CLK-DLY touch chop stutter is active
     uint32_t loop_anchor{0};                // Loop window start index
