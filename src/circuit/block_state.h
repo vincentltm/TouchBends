@@ -62,6 +62,7 @@ struct BlockState {
     float     g_in_amp{0.0f};
     float     g_out_amp{0.0f};
     float     g_osc_out{0.0f};
+    float     g_clk_out{0.0f};
     float     g_amp_dly{0.0f};
 
     // Contextual touch routing flags for MIDI pitch

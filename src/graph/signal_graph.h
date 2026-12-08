@@ -386,6 +386,7 @@ public:
         bool mic_fbk_active{false};
         float mic_fbk_scale{0.0f};
         float osc_out_gain{0.0f};
+        float clk_out_gain{0.0f};
         bool live_wire_active{false};
         bool contact_mic_active{false};
         bool hum_active{false};
@@ -515,14 +516,14 @@ public:
         ctx.pre_mute_factor = (ctx.pre_mute > 0.02f) ? std::max(0.0f, 1.0f - ctx.pre_mute * 1.25f) : 1.0f;
 
         ctx.clk_amp_bleed_boost = 0.0f;
-        if (state.g_clk_amp > 0.008f) ctx.clk_amp_bleed_boost = state.g_clk_amp * 1.2f;
+        if (state.g_clk_amp > 0.008f) ctx.clk_amp_bleed_boost = state.g_clk_amp;
 
         ctx.clk_flt_bleed_boost = 0.0f;
-        if (state.g_clk_flt > 0.008f) ctx.clk_flt_bleed_boost = state.g_clk_flt * 1.2f;
+        if (state.g_clk_flt > 0.008f) ctx.clk_flt_bleed_boost = state.g_clk_flt;
 
         if (state.topology.clk_amp_flt || state.topology.voice_quartet) {
             float triad_coupling = std::min(state.g_clk_flt, state.g_flt_amp);
-            float boost = std::max(triad_coupling, 0.75f) * 1.35f;
+            float boost = std::clamp(triad_coupling, 0.0f, 1.0f);
             ctx.clk_amp_bleed_boost = std::max(ctx.clk_amp_bleed_boost, boost);
             ctx.clk_flt_bleed_boost = std::max(ctx.clk_flt_bleed_boost, boost);
         }
@@ -530,6 +531,7 @@ public:
         ctx.mic_fbk_active = (amounts.Get(Slot::MicFeedback) > 0.001f);
         ctx.mic_fbk_scale = state.topology.karplus_resonator ? 1.25f : (amounts.Get(Slot::MicToFbk) * 0.85f);
         ctx.osc_out_gain = state.g_osc_out * 0.50f;
+        ctx.clk_out_gain = state.g_clk_out * 0.45f;
 
         ctx.live_wire_active = (state.alone_node >= 0) || !_live_wire.IsIdle() ||
                                (state.topology.active_node_count <= 2 && (state.g_in_clk > 0.005f || state.g_in_dly > 0.005f));
@@ -867,11 +869,9 @@ public:
             pmods.tremolo = cached_amp_trem;
             pmods.ring_mod = _buf_cap_osc_amp[n];
 
-            float clk_bleed_gain = cached_amp_trem;
-            if (ctx.clk_amp_bleed_boost > 0.008f) {
-                clk_bleed_gain = std::clamp(clk_bleed_gain + ctx.clk_amp_bleed_boost, 0.0f, 1.0f);
-            }
-            float clk_to_amp_bleed = clk_bleed_gain * _buf_clk[n] * 0.85f;
+            float clk_p = ctx.clk_amp_bleed_boost;
+            float clk_bleed_gain = clk_p * (0.25f + 0.75f * clk_p);
+            float clk_to_amp_bleed = clk_bleed_gain * _buf_clk[n] * 0.42f;
             float common_inj = _buf_inj_amp[n] * 0.25f + clk_to_amp_bleed;
             float osc_scale = _buf_cap_osc_amp[n] * 0.10f;
             float osc_inject_l = _buf_osc[n] * osc_scale + common_inj;
@@ -906,18 +906,17 @@ public:
             float flt_in_l = amp_out.l * ping_duck + _buf_inj_flt[n] * 0.35f;
             float flt_in_r = amp_out.r * ping_duck + _buf_inj_flt[n] * 0.35f;
 
-            float clk_flt_gain = flt_mods.clock_step;
-            if (ctx.clk_flt_bleed_boost > 0.008f) {
-                clk_flt_gain = std::clamp(clk_flt_gain + ctx.clk_flt_bleed_boost, 0.0f, 1.0f);
+            float clk_flt_p = ctx.clk_flt_bleed_boost;
+            float clk_flt_gain = std::max(flt_mods.clock_step * 0.5f, clk_flt_p * (0.25f + 0.75f * clk_flt_p));
+            if (_buf_clk_beat[n] && (clk_flt_p > 0.01f || state.topology.clk_amp_flt)) {
+                float ping_amt = std::clamp(clk_flt_p * (0.35f + 0.75f * clk_flt_p), 0.04f, 1.10f);
+                _filter.TriggerPing(ping_amt);
             }
-            if (_buf_clk_beat[n] && (ctx.clk_flt_bleed_boost > 0.01f || state.topology.clk_amp_flt)) {
-                _filter.TriggerPing(std::clamp(ctx.clk_flt_bleed_boost * 1.25f, 0.65f, 1.25f));
-            }
-            if (clk_flt_gain > 0.01f) {
-                float clk_punch = _buf_clk[n] * clk_flt_gain * 0.20f;
+            if (clk_flt_gain > 0.005f) {
+                float clk_punch = _buf_clk[n] * clk_flt_gain * 0.22f;
                 flt_in_l += clk_punch;
                 flt_in_r += clk_punch;
-                flt_mods.cutoff_ramp += _buf_clk[n] * clk_flt_gain * 1.6f;
+                flt_mods.cutoff_ramp += _buf_clk[n] * clk_flt_gain * 1.4f;
             }
 
             if (_buf_cap_osc_flt[n] > 0.0002f) {
@@ -1061,8 +1060,9 @@ public:
             }
             mmods.tremolo = cached_mix_trem;
             mmods.tremolo_depth = ctx.amt_mix_trem;
-            float tap_out_osc_l = _buf_osc[n] * ctx.osc_out_gain;
-            float tap_out_osc_r = (state.osc_mode == Oscillator::ModeRnd ? _buf_osc_r[n] : _buf_osc[n]) * ctx.osc_out_gain;
+            float clk_tap = _buf_clk[n] * ctx.clk_out_gain;
+            float tap_out_osc_l = _buf_osc[n] * ctx.osc_out_gain + clk_tap;
+            float tap_out_osc_r = (state.osc_mode == Oscillator::ModeRnd ? _buf_osc_r[n] : _buf_osc[n]) * ctx.osc_out_gain + clk_tap;
 
             Stereo mix_out;
             _mixer.Process(_buf_amp[n].l, _buf_amp[n].r, _buf_flt[n].l, _buf_flt[n].r,

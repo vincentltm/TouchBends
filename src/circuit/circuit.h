@@ -144,6 +144,7 @@ public:
         state.g_in_amp = _contacts.Conductance(NodeIn, NodeAmp);
         state.g_out_amp = _contacts.Conductance(NodeOut, NodeAmp);
         state.g_osc_out = _contacts.Conductance(NodeOsc, NodeOut);
+        state.g_clk_out = _contacts.Conductance(NodeClk, NodeOut);
         state.g_amp_dly = _contacts.Conductance(NodeAmp, NodeDly);
 
         float th_touch = tuning::kTouchThreshold * (1.0f - 0.20f * starve);
