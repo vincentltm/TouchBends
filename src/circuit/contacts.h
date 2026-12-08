@@ -484,6 +484,13 @@ public:
     inline uint8_t LiveTouchedCount() const { return _live_touched; }
     inline bool HasLatchedSnapshot() const { return _has_latched_snapshot; }
     inline float LatchedPressure(size_t i) const { return (i < kPhysicalNodes) ? _latched_pressures[i] : 0.0f; }
+    inline float GhostActivity() const {
+        float max_g = 0.0f;
+        for (size_t k = 0; k < 3; ++k) {
+            if (_ghosts[k].active && _ghosts[k].g > max_g) max_g = _ghosts[k].g;
+        }
+        return max_g;
+    }
 
 private:
     bool _has_latched_bridges{false};

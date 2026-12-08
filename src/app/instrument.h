@@ -209,6 +209,20 @@ private:
         float load_dip = std::min(0.25f, touch_load * (0.05f + starve * 0.15f));
         target_b *= (1.0f - load_dip);
 
+        // Ghost bend flicker: visible cue on hardware LED when autonomous crosstalk takes over
+        float ghost_act = _circuit.GetContacts().GhostActivity();
+        if (ghost_act > 0.02f) {
+            _led_flicker_rng = _led_flicker_rng * 1664525u + 1013904223u;
+            uint32_t r = (_led_flicker_rng >> 24) & 0xFFu;
+            if (_block_state.overvolt > 0.35f) {
+                // Overvoltage arc stutter: flashes hot & briefly drops out
+                target_b = (r < 95u) ? 0.18f : 1.0f;
+            } else {
+                // Starve brownout flicker: dips & sputters like a loose solder joint
+                target_b = (r < 115u) ? (target_b * 0.15f) : std::min(1.0f, target_b * (1.25f + ghost_act * 0.9f));
+            }
+        }
+
         // Clock tempo beat flash
         if (_graph.ClkBeat()) {
             target_b = std::min(1.0f, target_b + 0.18f * vcc);
