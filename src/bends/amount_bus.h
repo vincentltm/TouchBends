@@ -27,6 +27,7 @@ public:
             _raw[i] = 0.0f;
             _smooth[i] = 0.0f;
         }
+        _rng = 0x45A19CD1u;
     }
 
     void ResetRaw() {

@@ -41,6 +41,7 @@ public:
         _smooth_rm_r = 0.0f;
         _osc_dc_l = 0.0f;
         _osc_dc_r = 0.0f;
+        _arc_rng = 0x7A3C19E1u;
     }
 
     inline void PrepareBlock(float knob_drive, float node_pull, float v_rail_eff = 1.0f, float starve = 0.0f,

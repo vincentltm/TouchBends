@@ -1300,6 +1300,24 @@ private:
 // =============================================================================
 class DelayBends {
 public:
+    void Reset() {
+        _freeze.Reset();
+        _reverse.Reset();
+        _brake.Reset();
+        _sparkle.Reset();
+        _chop.Reset();
+        _scatter.Reset();
+        _skip.Reset();
+        _buffer_jump = BufferJumpController{};
+        _data_short.Reset();
+        _dropout = DropoutController{};
+        _restart = RestartController{};
+        _fbk_glitch.Reset();
+        _health.Reset();
+        _env_slow = 0.0f;
+        _hit_cooldown = 0;
+    }
+
     void Update(const AmountBus& amounts,
                 bool is_frozen,
                 DelayRegisters& regs,

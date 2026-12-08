@@ -21,6 +21,10 @@ public:
         _solver.Reset();
         _rail.Init(sample_rate);
         _bend_engine.Init(750.0f);
+        _delay_bends.Reset();
+        _drift_rng = 0x3C6EF35Fu;
+        _flt_wander = 0.0f;
+        _fbk_wander = 0.0f;
     }
 
     void Update(const ControlFrame& frame, float audio_envelope, BlockState& state, bool clk_beat, float clk_rate,
