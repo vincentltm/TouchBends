@@ -18,6 +18,7 @@ namespace bends {
 struct DelayContext {
     uint32_t write_pos{0};
     float    vcc{1.0f};
+    float    overvolt{0.0f};
     bool     clk_beat{false};
     float    clk_phase{0.0f};
     float    osc_sig{0.0f};
@@ -377,6 +378,8 @@ public:
         _smooth_amount = 0.0f;
         _sine_speed = 1.0f;
         _rnd_speed = 1.0f;
+        _drop_timer = 0;
+        _drop_cd = 0;
         _rng = 0x82A1B3C4u;
     }
 
@@ -472,6 +475,43 @@ public:
 
             // Triggering logic with clock-accumulated probability & rate limiting:
             if (_retrigger_timer > 0) _retrigger_timer--;
+            if (_drop_cd > 0) _drop_cd--;
+
+            // Voltage-extreme organic unfreeze -> breathe live audio -> re-capture a brand-new glitch slice!
+            float v_stress = std::max(ctx.vcc < 0.48f ? (0.48f - ctx.vcc) / 0.44f : 0.0f,
+                                      ctx.overvolt > 0.50f ? (ctx.overvolt - 0.50f) / 0.50f : 0.0f);
+            if (_drop_timer > 0) {
+                _drop_timer--;
+                _is_looping = false;
+                if (!ctx.is_frozen) {
+                    reg.time.has_loop = false;
+                    reg.write.write_enable = true;
+                }
+                if (_drop_timer == 0) {
+                    // Re-freeze onto a brand new live slice!
+                    _is_looping = true;
+                    _stutter_anchor = reg.time.offset;
+                    _beat_counter = 0;
+                    _retrigger_timer = 18;
+                    reg.time.RequestJump(_stutter_anchor, 192, slice_len);
+                }
+                return;
+            } else if (v_stress > 0.10f && _drop_cd == 0 && _is_looping) {
+                bool dip_triggered = (amount < _smooth_amount * 0.84f);
+                _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
+                bool chance = ((_rng & 0x1FFu) < static_cast<uint32_t>(1.0f + 5.0f * v_stress));
+                if (dip_triggered || chance) {
+                    _drop_timer = 75u + ((_rng >> 9) % 150u);  // ~100..300ms unfreeze breath
+                    _drop_cd = 550u + ((_rng >> 17) % 1350u);  // ~0.75..2.5s before next unfreeze
+                    _is_looping = false;
+                    if (!ctx.is_frozen) {
+                        reg.time.has_loop = false;
+                        reg.write.write_enable = true;
+                        reg.time.RequestJump(reg.time.offset, 256);
+                    }
+                    return;
+                }
+            }
 
             bool is_beat = ctx.clk_beat && (_retrigger_timer == 0);
             bool is_transient = (!is_osc_stutter && ctx.in_hit && _retrigger_timer == 0);
@@ -614,6 +654,8 @@ private:
     bool     _pendulum_rev{false};
     uint16_t _beat_counter{0};
     uint16_t _retrigger_timer{0};
+    uint16_t _drop_timer{0};
+    uint16_t _drop_cd{0};
     float    _stutter_anchor{0.0f};
     float    _prev_phase{0.0f};
     float    _smooth_amount{0.0f};
@@ -726,6 +768,8 @@ public:
         _repeat_cnt = 0;
         _target_repeats = 3;
         _sputter_timer = 0;
+        _drop_timer = 0;
+        _drop_cd = 0;
         _rng = 0x4A5B6C7Du;
     }
 
@@ -736,6 +780,41 @@ public:
 
             // Smooth touch pressure to eliminate sensor jitter
             _smooth_amount += 0.12f * (amount - _smooth_amount);
+
+            // Voltage-extreme organic unfreeze -> let fresh audio flow in -> re-lock onto a new CD-skip glitch!
+            if (_drop_cd > 0) _drop_cd--;
+            float v_stress = std::max(ctx.vcc < 0.48f ? (0.48f - ctx.vcc) / 0.44f : 0.0f,
+                                      ctx.overvolt > 0.50f ? (ctx.overvolt - 0.50f) / 0.50f : 0.0f);
+            if (_drop_timer > 0) {
+                _drop_timer--;
+                if (!ctx.is_frozen) {
+                    reg.time.has_loop = false;
+                    reg.write.write_enable = true;
+                }
+                if (_drop_timer == 0) {
+                    // Re-capture a fresh CD-skip glitch at a new address & length
+                    _repeat_cnt = 0;
+                    _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
+                    float fresh_len = std::clamp(4320.0f * FastPow2(-_smooth_amount * (1.2f + 0.8f * ((_rng & 0xFFu) * (1.0f / 255.0f)))), 600.0f, 8000.0f);
+                    _smooth_len = fresh_len;
+                    reg.time.RequestJump(reg.time.offset, 192, fresh_len);
+                }
+                return;
+            } else if (v_stress > 0.10f && _drop_cd == 0 && _hold_time > 90) {
+                bool dip_triggered = (amount < _smooth_amount * 0.84f);
+                _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
+                bool chance = ((_rng & 0x1FFu) < static_cast<uint32_t>(1.0f + 5.0f * v_stress));
+                if (dip_triggered || chance) {
+                    _drop_timer = 80u + ((_rng >> 9) % 165u);   // ~105..325ms live audio breath
+                    _drop_cd = 600u + ((_rng >> 17) % 1400u);   // ~0.8..2.6s cooldown
+                    if (!ctx.is_frozen) {
+                        reg.time.has_loop = false;
+                        reg.write.write_enable = true;
+                        reg.time.RequestJump(reg.time.offset, 256);
+                    }
+                    return;
+                }
+            }
 
             reg.time.has_loop = true;
 
@@ -860,6 +939,8 @@ private:
     uint16_t _repeat_cnt{0};
     uint16_t _target_repeats{3};
     uint8_t  _sputter_timer{0};
+    uint16_t _drop_timer{0};
+    uint16_t _drop_cd{0};
     uint32_t _rng{0x4A5B6C7Du};
 };
 

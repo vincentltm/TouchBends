@@ -194,6 +194,7 @@ public:
         DelayContext dctx;
         dctx.write_pos = 0;
         dctx.vcc = vcc;
+        dctx.overvolt = state.overvolt;
         dctx.clk_beat = clk_beat;
         dctx.pendulum_slice = _topology.pendulum_slice;
         dctx.is_latched = state.is_latched;
