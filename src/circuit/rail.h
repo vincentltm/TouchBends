@@ -41,7 +41,8 @@ public:
         //   0.50 -> 1.00 = overvoltage / overclocked rail (9V -> 18V+)
         float u_starve = std::clamp(raw * 2.0f, 0.0f, 1.0f);
         _overvolt = (raw > 0.52f) ? std::clamp((raw - 0.52f) / 0.48f, 0.0f, 1.0f) : 0.0f;
-        _fader_vcc = (u_starve <= 0.02f) ? 0.0f : (u_starve * u_starve * (0.65f + 0.35f * u_starve));
+        // Smooth, musical starve taper: stays playable & gnarly down to ~3%, only cuts dead at the bottom stop
+        _fader_vcc = (raw <= 0.012f) ? 0.0f : (0.04f + 0.96f * (u_starve * (0.85f + 0.15f * u_starve)));
         external_load = Sanitize(external_load, 0.0f);
         network_vcc_pull = Sanitize(network_vcc_pull, 0.0f);
         direct_gnd_short = std::clamp(Sanitize(direct_gnd_short, 0.0f), 0.0f, 1.0f);
@@ -82,10 +83,10 @@ public:
         float pull_effect = (network_vcc_pull < 0.0f) ? (network_vcc_pull * 0.35f) : (network_vcc_pull * 0.20f);
         float v_source = std::clamp(_fader_vcc + pull_effect, 0.005f, 1.0f);
 
-        // Stochastic hysteretic amplifier latch-up thresholds (unpredictable sputter near brownout)
-        float jitter = (_cap_voltage < 0.30f) ? (rnd_bi * 0.028f * starve_factor) : 0.0f;
-        float v_cutoff = std::clamp(0.065f + jitter, 0.035f, 0.105f);
-        float v_turn_on = std::clamp(0.145f + jitter * 1.2f, 0.115f, 0.195f);
+        // Stochastic hysteretic amplifier latch-up thresholds (only fully cuts out near bottom ~3-5%)
+        float jitter = (_cap_voltage < 0.25f) ? (rnd_bi * 0.022f * starve_factor) : 0.0f;
+        float v_cutoff = std::clamp(0.042f + jitter, 0.022f, 0.075f);
+        float v_turn_on = std::clamp(0.098f + jitter * 1.2f, 0.072f, 0.140f);
 
         if (_is_conducting) {
             if (_cap_voltage < v_cutoff) {
