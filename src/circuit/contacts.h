@@ -147,10 +147,15 @@ public:
                 {NodeOsc, NodeFlt}, {NodeFlt, NodeAmp}, {NodeClk, NodeGnd}, {NodeDly, NodeGnd},
                 {NodeDly, NodeFbk}, {NodeClk, NodeDly}, {NodeMix, NodeFlt}, {NodeOsc, NodeAmp},
             };
-            // High-voltage beat-breaking delay/clock glitch pool (DLY+GND skips, CLK+DLY stutter, DLY+FBK micro-loops, DLY+VCC scatter, CLK+RST reverse blips)
-            static constexpr uint8_t kAdjOver[8][2] = {
-                {NodeDly, NodeGnd}, {NodeClk, NodeDly}, {NodeDly, NodeFbk}, {NodeDly, NodeVcc},
-                {NodeClk, NodeRst}, {NodeFbk, NodeVcc}, {NodeOsc, NodeDly}, {NodeClk, NodeGnd},
+            // High-voltage beat-breaking delay/clock glitch pool (weighted heavily toward CLK+DLY, DLY+GND, DLY+FBK; rare CLK+RST reverse)
+            static constexpr uint8_t kAdjOver[16][2] = {
+                {NodeClk, NodeDly}, {NodeClk, NodeDly}, {NodeClk, NodeDly}, {NodeClk, NodeDly},
+                {NodeDly, NodeGnd}, {NodeDly, NodeGnd}, {NodeDly, NodeGnd},
+                {NodeDly, NodeFbk}, {NodeDly, NodeFbk}, {NodeDly, NodeFbk},
+                {NodeDly, NodeVcc}, {NodeDly, NodeVcc},
+                {NodeOsc, NodeDly}, {NodeOsc, NodeDly},
+                {NodeClk, NodeGnd},
+                {NodeClk, NodeRst},
             };
 
             auto next_rand = [&]() -> uint32_t {
@@ -244,7 +249,7 @@ public:
                                     gb.a = kAdjStarve[idx][0];
                                     gb.b = kAdjStarve[idx][1];
                                 } else {
-                                    uint8_t idx = r2 % 8;
+                                    uint8_t idx = r2 % 16;
                                     gb.a = kAdjOver[idx][0];
                                     gb.b = kAdjOver[idx][1];
                                 }
