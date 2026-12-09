@@ -192,6 +192,7 @@ private:
         float vcc = _block_state.vcc;
         float cap_v = _circuit.GetRail().CapVoltage();
         float starve = _block_state.starve;
+        float overvolt = _block_state.overvolt;
 
         // User requirement: doesn't go off early, and goes darker before black
         if (vcc < 0.015f) {
@@ -199,8 +200,8 @@ private:
             return;
         }
 
-        // Base brightness tracks rail voltage with natural quadratic curve
-        float target_b = 0.015f + 0.84f * (vcc * vcc);
+        // Base brightness: quadratic 0..48% across starve->9V nominal, then surges 48%->100% in overvoltage
+        float target_b = 0.015f + 0.465f * (vcc * vcc) + 0.52f * overvolt;
 
         // Smooth taper down into darkness below 0.08V right before black
         if (vcc < 0.08f) {
@@ -213,12 +214,22 @@ private:
         float load_dip = std::min(0.25f, touch_load * (0.05f + starve * 0.15f));
         target_b *= (1.0f - load_dip);
 
+        // Overvoltage thermal shimmer: visible hot flicker on hardware LED above 12V
+        if (overvolt > 0.30f) {
+            _led_flicker_rng = _led_flicker_rng * 1664525u + 1013904223u;
+            uint32_t ov_r = (_led_flicker_rng >> 24) & 0xFFu;
+            float ov_excess = (overvolt - 0.30f) * (1.0f / 0.70f);
+            if (ov_r < static_cast<uint32_t>(18.0f + 46.0f * ov_excess)) {
+                target_b *= (0.72f - 0.28f * ov_excess);
+            }
+        }
+
         // Parasitic crosstalk flicker: visible cue on hardware LED when voltage-extreme crosstalk fires
         float xtalk_act = _circuit.GetContacts().CrosstalkActivity();
         if (xtalk_act > 0.02f) {
             _led_flicker_rng = _led_flicker_rng * 1664525u + 1013904223u;
             uint32_t r = (_led_flicker_rng >> 24) & 0xFFu;
-            if (_block_state.overvolt > 0.35f) {
+            if (overvolt > 0.35f) {
                 // Overvoltage arc stutter: flashes hot & briefly drops out
                 target_b = (r < 95u) ? 0.18f : 1.0f;
             } else {
@@ -229,7 +240,7 @@ private:
 
         // Clock tempo beat flash
         if (_graph.ClkBeat()) {
-            target_b = std::min(1.0f, target_b + 0.18f * vcc);
+            target_b = std::min(1.0f, target_b + 0.16f * vcc);
         }
 
         // Brownout flicker when rail drops below 0.22V
