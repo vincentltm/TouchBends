@@ -341,9 +341,9 @@ public:
         } else {
             _brake_amount = 0.0f;
             reg.data.brake_amount = 0.0f;
-            // Fast digital recovery back to nominal 48 kHz
-            _brake_rate += 0.25f * (1.0f - _brake_rate);
-            if (_brake_rate > 0.98f) {
+            // Rubbery RC timing-capacitor recharge whip-back (~145 ms) back to nominal 48 kHz
+            _brake_rate += 0.018f * (1.0f - _brake_rate);
+            if (_brake_rate > 0.996f) {
                 _brake_rate = 1.0f;
             }
         }
@@ -854,6 +854,14 @@ public:
                 if (transient_skip && _sputter_timer == 0) {
                     _sputter_timer = 3 + (_rng % 3); // crisp transient bit-fracture pop
                 }
+            }
+
+            // Real SRAM address-line bit-pin shorting (mirrors/folds read addresses like shorted A8..A11 pins)
+            if (_smooth_amount > 0.22f) {
+                uint32_t pin_mask = 0x0100u; // A8 (~5.3ms mirror)
+                if (_smooth_amount > 0.48f) pin_mask |= 0x0200u; // +A9
+                if (_smooth_amount > 0.72f) pin_mask |= 0x0800u; // +A11
+                reg.memory.addr_pin_mask = pin_mask;
             }
 
             // Intermittent contact attenuation and cautious low-bit fracture:

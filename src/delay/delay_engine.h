@@ -92,6 +92,7 @@ public:
         }
 
         _heads.PrepareBlock(reg.time, target_samples, reg.speed.speed, reg.clock.rate);
+        _memory.SetAddrPinMask(reg.memory.addr_pin_mask);
 
         _cached_eff_clock = std::clamp(reg.clock.rate, 0.00002f, 1.0f);
         _converter.Prepare(_cached_eff_clock, reg.data);

@@ -27,6 +27,7 @@ public:
         _prev_s0 = {0.0f, 0.0f};
         _prev_s1 = {0.0f, 0.0f};
         _prev_s2 = {0.0f, 0.0f};
+        _addr_pin_mask = 0u;
         Clear();
     }
 
@@ -58,6 +59,7 @@ public:
 
     inline float WritePos() const { return static_cast<float>(_write_idx) + _write_frac; }
     inline bool IsClearing() const { return _clearing; }
+    inline void SetAddrPinMask(uint32_t mask) { _addr_pin_mask = mask & kMask; }
 
     __attribute__((always_inline)) inline void Write(Stereo s, bool write_enable, float rot_depth, float speed = 1.0f) {
         if (!_buffer || _clearing) return;
@@ -182,8 +184,9 @@ public:
             frac += 1.0f;
             i_pos -= 1;
         }
-        uint32_t idx0 = static_cast<uint32_t>(i_pos) & kMask;
-        uint32_t idx1 = (idx0 + 1) & kMask;
+        uint32_t u0 = static_cast<uint32_t>(i_pos);
+        uint32_t idx0 = (u0 ^ _addr_pin_mask) & kMask;
+        uint32_t idx1 = ((u0 + 1u) ^ _addr_pin_mask) & kMask;
 
         const Stereo& s0 = _buffer[idx0];
         const Stereo& s1 = _buffer[idx1];
@@ -204,8 +207,9 @@ public:
             frac_l += 1.0f;
             il -= 1;
         }
-        uint32_t idx_l0 = static_cast<uint32_t>(il) & kMask;
-        uint32_t idx_l1 = (idx_l0 + 1) & kMask;
+        uint32_t ul = static_cast<uint32_t>(il);
+        uint32_t idx_l0 = (ul ^ _addr_pin_mask) & kMask;
+        uint32_t idx_l1 = ((ul + 1u) ^ _addr_pin_mask) & kMask;
 
         float pos_r = cur_w - dist_r;
         int32_t ir = static_cast<int32_t>(pos_r);
@@ -214,8 +218,9 @@ public:
             frac_r += 1.0f;
             ir -= 1;
         }
-        uint32_t idx_r0 = static_cast<uint32_t>(ir) & kMask;
-        uint32_t idx_r1 = (idx_r0 + 1) & kMask;
+        uint32_t ur = static_cast<uint32_t>(ir);
+        uint32_t idx_r0 = (ur ^ _addr_pin_mask) & kMask;
+        uint32_t idx_r1 = ((ur + 1u) ^ _addr_pin_mask) & kMask;
 
         const Stereo& sl0 = _buffer[idx_l0];
         const Stereo& sl1 = _buffer[idx_l1];
@@ -237,8 +242,9 @@ public:
             frac += 1.0f;
             i_pos -= 1;
         }
-        uint32_t idx0 = static_cast<uint32_t>(i_pos) & kMask;
-        uint32_t idx1 = (idx0 + 1) & kMask;
+        uint32_t u0 = static_cast<uint32_t>(i_pos);
+        uint32_t idx0 = (u0 ^ _addr_pin_mask) & kMask;
+        uint32_t idx1 = ((u0 + 1u) ^ _addr_pin_mask) & kMask;
         return _buffer[idx0].l + frac * (_buffer[idx1].l - _buffer[idx0].l);
     }
 
@@ -251,8 +257,9 @@ public:
             frac += 1.0f;
             i_pos -= 1;
         }
-        uint32_t idx0 = static_cast<uint32_t>(i_pos) & kMask;
-        uint32_t idx1 = (idx0 + 1) & kMask;
+        uint32_t u0 = static_cast<uint32_t>(i_pos);
+        uint32_t idx0 = (u0 ^ _addr_pin_mask) & kMask;
+        uint32_t idx1 = ((u0 + 1u) ^ _addr_pin_mask) & kMask;
         return _buffer[idx0].r + frac * (_buffer[idx1].r - _buffer[idx0].r);
     }
 
@@ -265,8 +272,9 @@ public:
             frac += 1.0f;
             i_pos -= 1;
         }
-        uint32_t idx0 = static_cast<uint32_t>(i_pos) & kMask;
-        uint32_t idx1 = (idx0 + 1) & kMask;
+        uint32_t u0 = static_cast<uint32_t>(i_pos);
+        uint32_t idx0 = (u0 ^ _addr_pin_mask) & kMask;
+        uint32_t idx1 = ((u0 + 1u) ^ _addr_pin_mask) & kMask;
 
         const Stereo& s0 = _buffer[idx0];
         const Stereo& s1 = _buffer[idx1];
@@ -289,6 +297,7 @@ private:
     Stereo   _prev_s0{0.0f, 0.0f};
     Stereo   _prev_s1{0.0f, 0.0f};
     Stereo   _prev_s2{0.0f, 0.0f};
+    uint32_t _addr_pin_mask{0};
 };
 
 } // namespace bends

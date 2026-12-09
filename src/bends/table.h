@@ -99,10 +99,12 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(Vcc, Flt, Slot::FltCutoff,      Sig::One,      4.00f, When::Always,  Flag::NoBleed),
     BEND_PAIR(Vcc, Flt, Slot::FltRes,         Sig::One,      0.20f, When::Always,  Flag::None),
     BEND_PAIR(Osc, Vcc, Slot::OscShapeWarp,   Sig::One,      1.00f, When::Always,  Flag::None),
+    BEND_PAIR(Osc, Vcc, Slot::AmpOscVoice,    Sig::One,      0.48f, When::Always,  Flag::NoBleed),
 
     // Glitches & Resets
     BEND_PAIR(Rst, Vcc, Slot::MasterCrash,    Sig::One,      1.00f, When::Always, Flag::NoBleed),
     BEND_PAIR(Osc, Gnd, Slot::OscSubOctave,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
+    BEND_PAIR(Osc, Gnd, Slot::AmpOscVoice,    Sig::One,      0.42f, When::Always, Flag::NoBleed),
     BEND_PAIR(Osc, Rst, Slot::OscSync,        Sig::One,      1.00f, When::Always, Flag::None),
     BEND_PAIR(Vcc, Gnd, Slot::Microsounds,    Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
@@ -164,8 +166,9 @@ constexpr Bend kMasterBendTable[] = {
     // -------------------------------------------------------------------------
     // Universal Surface Bends (Completing all 66 pairs)
     // -------------------------------------------------------------------------
-    // CLK - MIX: Clock groove swing & syncopation
+    // CLK - MIX: Clock groove swing + CMOS clock-bleed chopper into mixer
     BEND_PAIR(Clk, Mix, Slot::ClkSwing,       Sig::One,      1.00f, When::Always, Flag::None),
+    BEND_PAIR(Clk, Mix, Slot::MixTremolo,     Sig::ClkPulse, 0.85f, When::Always, Flag::NoBleed),
 
     // DLY - OUT: Stereo read-head decoupling & wide spatial separation
     BEND_PAIR(Dly, Out, Slot::DlyStereoSplit, Sig::One,      1.00f, When::Always, Flag::NoBleed),
@@ -185,14 +188,16 @@ constexpr Bend kMasterBendTable[] = {
     // IN - MIX: Acoustic contact mic routed directly to mixer (dry tactile bypass)
     BEND_PAIR(In,  Mix, Slot::MixAmpDirect,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
-    // MIX - OUT: Master mix output saturation overdrive
-    BEND_PAIR(Mix, Out, Slot::MixDrive,       Sig::One,      1.00f, When::Always, Flag::NoBleed),
+    // MIX - OUT: Asymmetric sputtering diode/transistor output fuzz (>1.05f triggers asymmetric fuzz mode)
+    BEND_PAIR(Mix, Out, Slot::MixDrive,       Sig::One,      1.45f, When::Always, Flag::NoBleed),
 
     // IN - GND: Contact mic ground shunt / input choke
     BEND_PAIR(In,  Gnd, Slot::PreampMute,     Sig::One,      1.00f, When::Always, Flag::None),
 
-    // IN - VCC: Power rail bias on contact mic -> high-voltage sensitivity boost
+    // IN - VCC: Starved-bias velcro-gate transistor fuzz + high-voltage input boost
     BEND_PAIR(In,  Vcc, Slot::MicBoost,       Sig::One,      1.50f, When::Always, Flag::None),
+    BEND_PAIR(In,  Vcc, Slot::PreampBias,     Sig::One,      0.95f, When::Always, Flag::NoBleed),
+    BEND_PAIR(In,  Vcc, Slot::PreampDrive,    Sig::One,      1.80f, When::Always, Flag::NoBleed),
 
     // OUT - VCC: Master audio output into power rail -> dynamic rail sag & runaway pumping
     BEND_PAIR(Out, Vcc, Slot::DlyRunaway,     Sig::OutEnv,   1.20f, When::Always, Flag::None),

@@ -60,8 +60,9 @@ struct DataRegisters {
 };
 
 struct MemoryRegisters {
-    float rot_depth{0.0f};     // Memory bit rot rate under low voltage
-    bool  clear_req{false};    // Clear delay memory
+    float    rot_depth{0.0f};     // Memory bit rot rate under low voltage
+    uint32_t addr_pin_mask{0};    // SRAM address-line bit-pin short XOR mask (DLY+GND)
+    bool     clear_req{false};    // Clear delay memory
 };
 
 struct FeedbackRegisters {

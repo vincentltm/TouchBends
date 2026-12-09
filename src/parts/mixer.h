@@ -56,6 +56,7 @@ public:
         _inc_morph = (_dry_machine_morph - _smooth_machine_morph) * kBlockDiv;
 
         _drive_active = (mods.drive > 0.01f);
+        _fuzz_mode = (mods.drive > 1.05f);
         if (_drive_active) {
             float d = std::min(1.0f, mods.drive);
             _drive_k = 1.0f + 4.0f * d;
@@ -132,17 +133,28 @@ public:
             mixed_r += f_amt * (iso_r - mixed_r);
         }
 
-        // VCC <-> MIX: hot output stage
+        // VCC <-> MIX: hot output stage | MIX <-> OUT (>1.05): asymmetric sputtering diode fuzz
         if (_drive_active) {
-            mixed_l = FastSoftSat(mixed_l * _drive_k) * _drive_makeup;
-            mixed_r = FastSoftSat(mixed_r * _drive_k) * _drive_makeup;
+            if (_fuzz_mode) {
+                float fl = mixed_l * 4.5f;
+                float fr = mixed_r * 4.5f;
+                // Asymmetric diode clipping + subtle bias sputter gate
+                fl = (fl > 0.10f) ? (FastSoftSat(fl * 1.4f) * 0.72f) : (fl < -0.22f ? FastSoftSat((fl + 0.14f) * 2.2f) * 0.60f : fl * 0.18f);
+                fr = (fr > 0.10f) ? (FastSoftSat(fr * 1.4f) * 0.72f) : (fr < -0.22f ? FastSoftSat((fr + 0.14f) * 2.2f) * 0.60f : fr * 0.18f);
+                mixed_l = fl;
+                mixed_r = fr;
+            } else {
+                mixed_l = FastSoftSat(mixed_l * _drive_k) * _drive_makeup;
+                mixed_r = FastSoftSat(mixed_r * _drive_k) * _drive_makeup;
+            }
         }
 
-        // MIX <-> RST bend: delicate brownout dropouts & micro-gaps
+        // MIX <-> RST bend: broken mute-relay rhythmic chopper & contact dropouts
         if (mods.dropout > 0.01f) {
-            _dropout_phase += 0.0006f + mods.dropout * 0.0022f;
+            float d = std::min(1.0f, mods.dropout);
+            _dropout_phase += 0.00025f + d * 0.0014f;
             if (_dropout_phase >= 1.0f) _dropout_phase -= 1.0f;
-            float hole = (_dropout_phase > 0.88f) ? (1.0f - mods.dropout) : 1.0f;
+            float hole = (_dropout_phase > (0.72f - 0.24f * d)) ? (1.0f - d * 0.92f) : 1.0f;
             mixed_l *= hole;
             mixed_r *= hole;
         }
@@ -187,6 +199,7 @@ private:
     float _inc_dry{0.0f};
     float _inc_morph{0.0f};
     bool  _drive_active{false};
+    bool  _fuzz_mode{false};
     float _drive_k{1.0f};
     float _drive_makeup{1.0f};
     float _dropout_phase{0.0f};
