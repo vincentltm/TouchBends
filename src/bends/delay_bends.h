@@ -842,25 +842,23 @@ public:
                 _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
                 _target_repeats = 2 + (_rng % 4); // 2 to 5 loop repeats
 
-                float jump_delta = ((_rng & 1) ? 1.5f : -1.25f) * _smooth_len;
-                // Add CD laser skip slip (+/-1024 samples) under firm touch or strong transient
-                if (_smooth_amount > 0.35f || transient_skip) {
-                    jump_delta += ((_rng & 2) ? 1024.0f : -1024.0f);
-                }
+                // Keep jumps inside the active audio window (never jumping past live audio into empty silence)
+                float max_back = std::min(_smooth_len * 0.75f, reg.time.offset * 0.50f);
+                float jump_delta = ((_rng & 1) ? 0.35f : -0.65f) * max_back;
                 float target_offset = std::clamp(reg.time.offset + jump_delta,
                                                  tuning::kMinDelaySamples,
-                                                 static_cast<float>(tuning::kDelayFrames - 4800));
-                reg.time.RequestJump(target_offset, 256, _smooth_len);
+                                                 std::max(tuning::kMinDelaySamples + 256.0f, reg.time.offset));
+                reg.time.RequestJump(target_offset, 192, _smooth_len);
                 if (transient_skip && _sputter_timer == 0) {
                     _sputter_timer = 3 + (_rng % 3); // crisp transient bit-fracture pop
                 }
             }
 
-            // Real SRAM address-line bit-pin shorting (mirrors/folds read addresses like shorted A8..A11 pins)
-            if (_smooth_amount > 0.22f) {
-                uint32_t pin_mask = 0x0100u; // A8 (~5.3ms mirror)
-                if (_smooth_amount > 0.48f) pin_mask |= 0x0200u; // +A9
-                if (_smooth_amount > 0.72f) pin_mask |= 0x0800u; // +A11
+            // Real SRAM address-line bit-pin shorting (bounded strictly inside active delay window so it never reads silence)
+            if (_smooth_amount > 0.22f && reg.time.offset > 256.0f) {
+                uint32_t pin_mask = 0x0040u; // A6 (~1.3ms mirror)
+                if (_smooth_amount > 0.45f && reg.time.offset > 512.0f)  pin_mask |= 0x0080u; // +A7
+                if (_smooth_amount > 0.70f && reg.time.offset > 1024.0f) pin_mask |= 0x0100u; // +A8
                 reg.memory.addr_pin_mask = pin_mask;
             }
 
@@ -893,19 +891,19 @@ public:
                 }
             }
 
-            // Bit depth reduction (16 to 12 bits)
-            if (_smooth_amount > 0.35f) {
-                int res = static_cast<int>(16.0f - (_smooth_amount - 0.35f) * 6.0f);
-                reg.data.resolution = static_cast<uint8_t>(std::clamp(res, 12, 16));
+            // Bit depth reduction (16 to 10 bits for crisp lo-fi crunch without losing volume)
+            if (_smooth_amount > 0.30f) {
+                int res = static_cast<int>(16.0f - (_smooth_amount - 0.30f) * 8.5f);
+                reg.data.resolution = static_cast<uint8_t>(std::clamp(res, 10, 16));
             } else {
                 reg.data.resolution = 16;
             }
 
-            // High-frequency damping
-            reg.feedback.damp = std::clamp(reg.feedback.damp + 0.20f + _smooth_amount * 0.45f, 0.0f, 0.95f);
+            // Light damping so the mirrored/bitcrushed glitch stays bright & present
+            reg.feedback.damp = std::clamp(reg.feedback.damp + _smooth_amount * 0.15f, 0.0f, 0.90f);
 
-            // Bounded feedback headroom limit (prevents harsh runaway during ground short)
-            reg.feedback.gain = std::min(reg.feedback.gain, 0.82f);
+            // Ensure audible sustain even when FBK is low, while preventing runaway
+            reg.feedback.gain = std::clamp(std::max(reg.feedback.gain, 0.55f * _smooth_amount), 0.0f, 0.84f);
         } else {
             // Restore registers on release
             if (_active) {
