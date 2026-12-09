@@ -127,9 +127,11 @@ public:
             return auth;
         };
 
-        // Subtle circuit-wide thermal/brownout parameter drift in the outer voltage zones (never touches CLK/DLY pitch!)
-        const float lo_drift = (starve > 0.48f) ? std::clamp((starve - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
-        const float hi_drift = (state.overvolt > 0.48f) ? std::clamp((state.overvolt - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
+        // Subtle circuit-wide thermal/brownout parameter drift (smooth quadratic ramp away from center 9V)
+        const float lo_du = (starve > 0.20f) ? std::clamp((starve - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
+        const float hi_du = (state.overvolt > 0.20f) ? std::clamp((state.overvolt - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
+        const float lo_drift = lo_du * lo_du;
+        const float hi_drift = hi_du * hi_du;
         if (lo_drift > 0.001f || hi_drift > 0.001f) {
             _drift_rng ^= _drift_rng << 13;
             _drift_rng ^= _drift_rng >> 17;

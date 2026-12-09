@@ -120,14 +120,14 @@ public:
             }
         }
 
-        // Self-generated hardware artifacts at voltage extremes (silent in clean center ~0.26..0.76)
+        // Self-generated hardware artifacts at voltage extremes (smooth quadratic fade-in away from center 9V)
         float lo_vibe = 0.0f;
-        if (v_rail_eff < 0.42f && v_rail_eff > 0.022f) {
-            float lo = std::clamp((0.42f - v_rail_eff) / 0.36f, 0.0f, 1.0f);
+        if (v_rail_eff < 0.65f && v_rail_eff > 0.022f) {
+            float lo = std::clamp((0.65f - v_rail_eff) / 0.60f, 0.0f, 1.0f);
             float alive = std::clamp((v_rail_eff - 0.022f) / 0.035f, 0.0f, 1.0f);
             lo_vibe = lo * lo * alive;
         }
-        float hi_vibe = (overvolt > 0.52f) ? std::clamp((overvolt - 0.52f) / 0.48f, 0.0f, 1.0f) : 0.0f;
+        float hi_vibe = (overvolt > 0.22f) ? std::clamp((overvolt - 0.22f) / 0.78f, 0.0f, 1.0f) : 0.0f;
 
         if (_smooth_gnd_hum < 0.0002f && ms_activity <= 0.01f && lo_vibe <= 0.001f && hi_vibe <= 0.001f) {
             out_hum = 0.0f;

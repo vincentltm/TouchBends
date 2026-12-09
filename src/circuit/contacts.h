@@ -142,13 +142,15 @@ public:
         // Kept in separate xtalk_g / xtalk_p arrays so Latch/Lock NEVER captures random voltage crosstalk!
         float xtalk_g[kPhysicalNodes][kPhysicalNodes] = {{0.0f}};
         float xtalk_p[kPhysicalNodes] = {0.0f};
-        // Wide clean zone (~0.24..0.82 on VCC fader): crosstalk only wakes up in the true extremes!
+        // Clean nominal zone around center (~0.35..0.66 on VCC fader); beyond that, crosstalk
+        // ramps smoothly from rare subtle hairlines into dense, wild multi-pad shorts at the ends!
         {
-            const bool starve_xtalk = (starve > 0.62f);
-            const bool over_xtalk = (overvolt > 0.62f);
-            const float intensity = starve_xtalk
-                ? std::clamp((starve - 0.62f) / 0.38f, 0.0f, 1.0f)
-                : (over_xtalk ? std::clamp((overvolt - 0.62f) / 0.38f, 0.0f, 1.0f) : 0.0f);
+            const bool starve_xtalk = (starve > 0.30f);
+            const bool over_xtalk = (overvolt > 0.30f);
+            const float raw_i = starve_xtalk
+                ? std::clamp((starve - 0.30f) / 0.70f, 0.0f, 1.0f)
+                : (over_xtalk ? std::clamp((overvolt - 0.30f) / 0.70f, 0.0f, 1.0f) : 0.0f);
+            const float intensity = raw_i * raw_i; // smooth quadratic ramp (0 -> 1 with zero step)
 
             // Only musical, non-muting pairs (never OUT/AMP/MIX/RST/VCC <-> GND)
             static constexpr uint8_t kAdjStarve[8][2] = {
@@ -216,15 +218,15 @@ public:
                             xtalk_p[gb.b] = std::max(xtalk_p[gb.b], gb.g);
                         }
                     }
-                } else if (intensity > 0.05f && sig_drive > 0.05f) {
+                } else if (intensity > 0.01f && sig_drive > 0.05f) {
                     if (gb.cooldown > 0) {
                         gb.cooldown--;
                     } else {
-                        // Layering: voice 1 opens at deeper stress, voice 2 only near the very ends
-                        if (k == 1 && intensity < 0.45f) continue;
-                        if (k == 2 && intensity < 0.78f) continue;
+                        // Layering: voice 0 starts sparse & subtle, voice 1 opens mid-way, voice 2 near full extreme
+                        if (k == 1 && raw_i < 0.55f) continue;
+                        if (k == 2 && raw_i < 0.82f) continue;
                         uint32_t r = next_rand();
-                        uint32_t thresh = static_cast<uint32_t>((starve_xtalk ? 950.0f : 1550.0f) * intensity * intensity * sig_drive);
+                        uint32_t thresh = static_cast<uint32_t>((starve_xtalk ? 1050.0f : 1650.0f) * intensity * raw_i * sig_drive);
                         if ((r & 0xFFFFFu) < thresh) {
                             uint32_t r2 = next_rand();
                             bool picked = false;
@@ -262,21 +264,27 @@ public:
                                 }
                             }
                             uint32_t r3 = next_rand();
-                            // ~40% of events lock/hold longer (0.8s..3.4s) so bends layer and evolve!
-                            bool long_lock = ((r3 & 7u) < 3u);
+                            // Long holds emerge gradually as raw_i rises (rare at mild stress, ~40% at full extreme)
+                            bool long_lock = (raw_i > 0.40f) && ((r3 & 7u) < static_cast<uint32_t>(raw_i * 3.5f));
                             bool snap_off = ((r3 & 0x18u) == 0u);
+                            float rand_g = static_cast<float>((r2 >> 8) & 0xFFu) * (1.0f / 255.0f);
+                            uint32_t cd_scale = static_cast<uint32_t>(3800.0f * (1.0f - raw_i)); // sparser near center, denser at ends
                             if (starve_xtalk) {
-                                gb.peak_g = 0.28f + 0.42f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
-                                gb.rise_rate = 1.0f / (180.0f + static_cast<float>((r2 >> 16) & 0x1FFu));
-                                gb.hold_ticks = long_lock ? (750u + (r3 & 0x7FFu)) : (150u + (r3 & 0x1FFu));
-                                gb.fall_rate = snap_off ? 0.08f : (1.0f / (300.0f + static_cast<float>((r2 >> 20) & 0x2FFu)));
-                                gb.cooldown = 1200u + ((r2 >> 10) & 0x7FFu); // ~1.6s..4.3s breather
+                                gb.peak_g = 0.09f + (0.62f * intensity) * (0.45f + 0.55f * rand_g);
+                                gb.rise_rate = 1.0f / (220.0f + static_cast<float>((r2 >> 16) & 0x1FFu));
+                                gb.hold_ticks = long_lock
+                                    ? static_cast<uint32_t>((350.0f + 500.0f * raw_i) + static_cast<float>(r3 & 0x5FFu) * raw_i)
+                                    : (60u + static_cast<uint32_t>(static_cast<float>(90u + (r3 & 0x1FFu)) * (0.35f + 0.65f * raw_i)));
+                                gb.fall_rate = snap_off ? 0.08f : (1.0f / (240.0f + static_cast<float>((r2 >> 20) & 0x2FFu)));
+                                gb.cooldown = 1000u + cd_scale + ((r2 >> 10) & 0x7FFu);
                             } else {
-                                gb.peak_g = 0.34f + 0.46f * intensity * (0.45f + 0.55f * (static_cast<float>((r2 >> 8) & 0xFFu) / 255.0f));
-                                gb.rise_rate = 1.0f / (25.0f + static_cast<float>((r2 >> 16) & 0x7Fu)); // snappy connect
-                                gb.hold_ticks = long_lock ? (600u + (r3 & 0x5FFu)) : (100u + (r3 & 0x17Fu));
-                                gb.fall_rate = snap_off ? 0.14f : (1.0f / (120.0f + static_cast<float>((r2 >> 20) & 0x1FFu)));
-                                gb.cooldown = 950u + ((r2 >> 10) & 0x7FFu);  // ~1.3s..4.0s breather
+                                gb.peak_g = 0.11f + (0.68f * intensity) * (0.45f + 0.55f * rand_g);
+                                gb.rise_rate = 1.0f / (35.0f + static_cast<float>((r2 >> 16) & 0x7Fu));
+                                gb.hold_ticks = long_lock
+                                    ? static_cast<uint32_t>((300.0f + 420.0f * raw_i) + static_cast<float>(r3 & 0x4FFu) * raw_i)
+                                    : (45u + static_cast<uint32_t>(static_cast<float>(75u + (r3 & 0x17Fu)) * (0.35f + 0.65f * raw_i)));
+                                gb.fall_rate = snap_off ? 0.14f : (1.0f / (110.0f + static_cast<float>((r2 >> 20) & 0x1FFu)));
+                                gb.cooldown = 800u + cd_scale + ((r2 >> 10) & 0x7FFu);
                             }
                             gb.stage = 0;
                             gb.env = 0.0f;
@@ -341,10 +349,12 @@ public:
         }
         _prev_is_latched = is_latched;
 
-        // 3a. Voltage-extreme organic modulation for held & latched pads (clean 1.0 in center ~0.26..0.75)
+        // 3a. Voltage-extreme organic modulation for held & latched pads (smooth quadratic ramp from center)
         float pad_mod[kPhysicalNodes];
-        const float lo_m = (starve > 0.48f) ? std::clamp((starve - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
-        const float hi_m = (overvolt > 0.48f) ? std::clamp((overvolt - 0.48f) / 0.52f, 0.0f, 1.0f) : 0.0f;
+        const float lo_u = (starve > 0.20f) ? std::clamp((starve - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
+        const float hi_u = (overvolt > 0.20f) ? std::clamp((overvolt - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
+        const float lo_m = lo_u * lo_u;
+        const float hi_m = hi_u * hi_u;
         const float audio_push = std::clamp(audio_env * 2.2f, 0.0f, 1.0f);
         for (size_t i = 0; i < kPhysicalNodes; ++i) {
             if (lo_m > 0.001f || hi_m > 0.001f) {
