@@ -204,6 +204,8 @@ public:
 
             reg.time.has_loop = true;
             reg.time.loop_len = std::clamp(reg.time.offset, 48.0f, static_cast<float>(tuning::kDelayFrames - 48000));
+            // In Freeze mode S35 FBK scrubs loop position rather than ping-pong crossfeed/skew
+            reg.feedback.crossfeed = 0.0f;
 
             // Feedback knob scrubs loop start position when moved (> 3.5% delta)
             if (!_scrub_active) {

@@ -99,8 +99,8 @@ public:
         _dry_sampler.Prepare(_cached_eff_clock, reg.data);
         _feedback.PrepareBlock(reg.feedback, _knob_dly_held, _base_speed);
 
-        // Stereo channel skew in crossfeed mode
-        if (reg.feedback.crossfeed > 0.01f) {
+        // Stereo channel skew in crossfeed mode (disabled while looping/frozen so FBK scrub never pans L/R)
+        if (reg.feedback.crossfeed > 0.01f && !reg.time.has_loop) {
             float eff_fb = _feedback.SmoothGain();
             float spread_norm = std::clamp(1.0f - eff_fb * 1.35f, 0.0f, 1.0f);
             float max_skew = std::min(768.0f, target_samples * 0.28f);
