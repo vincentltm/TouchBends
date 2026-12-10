@@ -56,7 +56,7 @@ IN  -->  AMP  -->  FLT  -->  DELAY (CLK / DLY / FBK)  -->  MIX  -->  OUT
   - **Center:** Sawtooth
   - **Right / Up:** Sine
 - **Switch B (Right / Play Mode):**
-  - **Left / Down (Latch):** Locks active bends hands-free. Once locked, you can touch a second layer of pads on top without shorting into the locked bend.
+  - **Left / Down (Latch):** Locks active bends hands-free. You can still play other pads on top while the locked bend holds.
   - **Center (Live):** Momentary touch. Bends release as soon as you lift your fingers.
   - **Right / Up (Freeze):** Stops recording into the delay and loops whatever is in memory.
 
@@ -115,7 +115,7 @@ With audio running through the delay, try:
 Leave **VCC** at center for clean 9V operation. Pull it down to starve the battery into sagging crunch, or push it up into overvoltage so held bends drift and unexpected phantom glitches creep in.
 
 ### 7. Latch, freeze & reset
-Flip the right switch to **Latch** to lock a bend hands-free, then play another bend on top. Flip to **Freeze** to loop the delay buffer. Touch **RST + GND** to flush the delay clean, or **CLK + RST** to play the buffer backward.
+Flip the right switch to **Latch** to hold a bend hands-free while you turn knobs or play other pads. Flip to **Freeze** to loop the delay buffer. Touch **RST + GND** to flush the delay clean, or **CLK + RST** to play the buffer backward.
 
 ### 8. Explore
 Bridge as many pads as you can reach. Stack three or four at once, turn knobs while holding a bend, or bridge **IN + OUT** with nothing plugged in for pure no-input feedback.
