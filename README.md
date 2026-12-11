@@ -3,7 +3,7 @@
 
 A virtual circuit bending laboratory for the **Synthux Touch 2**, running on the Electro-Smith Daisy Seed. Bend a lo-fi delay with your fingers from warm chorus to glitchy loops and broken distortion. Play it on its own or feed audio through the delay line.
 
-- **Try it in your browser:** [vincentltm.github.io/TouchBendsWeb](https://vincentltm.github.io/TouchBendsWeb/)
+- **Web app & interactive manual:** [vincentltm.github.io/TouchBendsWeb](https://vincentltm.github.io/TouchBendsWeb/) (runs the same DSP in your browser with playable manual demos, built-in loops, mic input, and bend notebook)
 - **Video manual:** [Watch on YouTube](https://youtu.be/HYf-jqImdlk)
 - **Firmware download:** [GitHub Releases](https://github.com/vincentltm/TouchBends/releases)
 
@@ -44,7 +44,7 @@ IN  -->  AMP  -->  FLT  -->  DELAY (CLK / DLY / FBK)  -->  MIX  -->  OUT
 | **S35** | **FBK** | Feedback. Off at center, dual-mono left, ping-pong right. |
 
 ### Faders
-- **OSC (Left / S36):** Bending oscillator speed, from slow LFO sweeps up to audio rate. Silent until you bridge the **OSC** pad into the circuit.
+- **OSC (Left / S36):** Bending oscillator speed, from a slow 0.13 Hz LFO at the bottom to C3 at the center tick and 1 octave per tick up to C7. Silent until you bridge the **OSC** pad into the circuit.
 - **VCC (Right / S37):** Circuit voltage rail. Center is normal **9V**.
   - **Slide down (0-9V):** Starves the virtual battery. The preamp breaks up earlier, repeats get crunchy, and touching more pads drags the rail down further into brownout.
   - **Slide up (9-18V):** Overvolts the circuit. Held bends drift, and unstable phantom shorts start popping in.
@@ -58,7 +58,7 @@ IN  -->  AMP  -->  FLT  -->  DELAY (CLK / DLY / FBK)  -->  MIX  -->  OUT
 - **Switch B (Right / Play Mode):**
   - **Left / Down (Latch):** Locks active bends hands-free. You can still play other pads on top while the locked bend holds.
   - **Center (Live):** Momentary touch. Bends release as soon as you lift your fingers.
-  - **Right / Up (Freeze):** Stops recording into the delay and loops whatever is in memory.
+  - **Right / Up (Freeze):** Stops recording into the delay and loops whatever is in memory. Turn **FBK** to scrub the loop start position through the buffer.
 
 ### Audio Jacks
 - **IN:** Stereo or mono 3.5 mm input (a mono TS cable automatically feeds both channels).
