@@ -89,7 +89,7 @@ Each copper pad exposes a point in the circuit. Bridge two or more pads with you
 
 ## Getting Started
 
-Try these in order to get a feel for the instrument. You don't need to memorize every pair, just follow what sounds good.
+Start with all knobs, faders, and switches centered for a clean baseline. Try these in order to get a feel for the instrument. You don't need to memorize every pair, just follow what sounds good.
 
 ### 1. Hear the oscillator
 The oscillator is silent until you patch it in. Touch **OSC** and **AMP** together, move the **OSC** fader from slow clicks up to audio tones, and flip the left switch between **Random**, **Saw**, and **Sine**. Turn up **AMP** for overdrive.
