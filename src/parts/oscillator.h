@@ -54,9 +54,12 @@ public:
 
     inline void PrepareBlock(float knob_osc) {
         float u = std::clamp(knob_osc, 0.0f, 1.0f);
-        float octaves = u * (22.57f - 10.02f * u);
-        _base_freq = std::clamp(0.25f * FastPow2(octaves), 0.1f, 1600.0f);
-        _base_freq = Sanitize(_base_freq, 110.0f);
+        // Center tick (0.50) = exact C3 (130.8128 Hz):
+        //   Lower half (0.00 -> 0.50): 0.128 Hz (~8s LFO) -> C3 (2.5 octaves per 1/8 tick)
+        //   Upper half (0.50 -> 1.00): C3 -> C7 (2093 Hz), exact 1 octave per 1/8 tick
+        float oct_from_c3 = (u <= 0.5f) ? ((u - 0.5f) * 20.0f) : ((u - 0.5f) * 8.0f);
+        _base_freq = std::clamp(130.8128f * FastPow2(oct_from_c3), 0.1f, 2200.0f);
+        _base_freq = Sanitize(_base_freq, 130.8128f);
     }
 
     inline void PrepareBlockFreq(float freq_hz) {
