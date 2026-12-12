@@ -1,5 +1,6 @@
 #include <cstring>
 #include "daisy_seed.h"
+#include "usbd_desc.h"
 #include "surface/touch.h"
 #ifndef RUN_PERF_TEST
 #define RUN_PERF_TEST 0
@@ -31,8 +32,20 @@ BENDS_ITCM void AudioCallback(AudioHandle::InputBuffer in,
     instrument.UpdateLedPwm(hw);
 }
 
+// Custom USB Product String so host OS / DAWs / WebMIDI show "TouchBends" instead of "Daisy Seed Built In"
+static uint8_t g_touchbends_prod_desc[] = {
+    22, 0x03, // bLength = 2 + 10*2, bDescriptorType = USB_DESC_TYPE_STRING
+    'T', 0, 'o', 0, 'u', 0, 'c', 0, 'h', 0, 'B', 0, 'e', 0, 'n', 0, 'd', 0, 's', 0
+};
+static uint8_t* TouchBendsProductStrDescriptor(USBD_SpeedTypeDef /*speed*/, uint16_t* length) {
+    *length = sizeof(g_touchbends_prod_desc);
+    return g_touchbends_prod_desc;
+}
+
 int main(void) {
     hw.Init(true);
+    FS_Desc.GetProductStrDescriptor = TouchBendsProductStrDescriptor;
+    HS_Desc.GetProductStrDescriptor = TouchBendsProductStrDescriptor;
 
     // Enable Cortex-M7 FPU Flush-to-Zero (FZ) and Default NaN (DN) modes
     __set_FPSCR(__get_FPSCR() | (1 << 24) | (1 << 25));

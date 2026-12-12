@@ -745,7 +745,7 @@ public:
 
             float s_hum = 0.0f;
             if (__builtin_expect(ctx.hum_active, 0)) {
-                _hum.Tick(cached_sample_vcc, cached_sample_starve, ctx.amt_hum_voice, frame.proximities[NodeGnd], 0.0f, ctx.amt_microsounds, s_hum, state.overvolt, _in_env);
+                _hum.Tick(cached_sample_vcc, cached_sample_starve, ctx.amt_hum_voice, frame.proximities[NodeGnd], 0.0f, ctx.amt_microsounds, s_hum, state.overvolt, _in_env, state.s30_amp);
                 s_hum *= state.retention[NodeGnd];
             }
             _buf_hum[n] = s_hum;

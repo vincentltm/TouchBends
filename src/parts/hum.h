@@ -40,7 +40,7 @@ public:
     }
 
     __attribute__((noinline)) void Tick(float v_rail_eff, float starve, float standalone_p_gnd, float gnd_prox,
-                     float touched_nodes_sum, float amt_microsounds, float& out_hum, float overvolt = 0.0f, float in_env = 0.0f) {
+                     float touched_nodes_sum, float amt_microsounds, float& out_hum, float overvolt = 0.0f, float in_env = 0.0f, float amp_knob = 0.5f) {
         float eff_prox = std::max(0.0f, (gnd_prox - 0.10f) / 0.90f);
 
         float gnd_touch_hum = standalone_p_gnd * 0.045f;
@@ -156,24 +156,32 @@ public:
         float rail_vibe_audio = 0.0f;
         if (lo_vibe > 0.001f || hi_vibe > 0.001f) {
             float amt = (lo_vibe > 0.001f) ? lo_vibe : (hi_vibe * hi_vibe);
-            // Barely-there 50 Hz (undervolt) or 100 Hz (overvolt) floor + faint hiss
-            float floor_hum = FastSin((lo_vibe > 0.001f) ? _phase : (_phase * 2.0f)) * (0.004f * amt);
-            float floor_hiss = _lp_hiss * (0.003f * amt);
-            // Sparse, non-repetitive random pops / soft thumps (~0.4..2.5s apart)
+            // No static hum/hiss fade-in: only sporadic, organic analog sputters (undervolt) or micro-ESD flecks (overvolt)
             if (_vibe_timer > 0) {
                 _vibe_timer--;
             } else {
-                uint32_t span = static_cast<uint32_t>(100000.0f - amt * 52000.0f);
+                // Wide irregular spacing (~0.5s..4.5s at mild stress, tighter at full extreme)
+                uint32_t span = static_cast<uint32_t>(170000.0f - amt * 115000.0f);
                 _vibe_timer = 18000u + (_crackle_rng % span);
-                _arc_env = (0.009f + 0.013f * amt) * (0.4f + 0.6f * std::abs(white));
+                _arc_env = (0.0032f + 0.0048f * amt) * (0.35f + 0.65f * std::abs(white));
                 _arc_sign = (_crackle_rng & 0x10000u) ? 1.0f : -1.0f;
             }
-            float pop_sig = 0.0f;
-            if (_arc_env > 0.0001f) {
-                pop_sig = (_arc_sign * 0.65f + white * 0.35f) * _arc_env;
-                _arc_env *= (lo_vibe > 0.001f) ? 0.94f : 0.90f;
+            if (_arc_env > 0.00005f) {
+                if (lo_vibe > 0.001f) {
+                    // Undervolt: soft warm capacitor thump / brief dying-bias sputter
+                    float thump = (_arc_sign * 0.55f + FastSin(_phase) * 0.30f + _lp_hiss * 0.15f);
+                    rail_vibe_audio = thump * _arc_env;
+                    _arc_env *= 0.965f;
+                } else {
+                    // Overvolt: crisp tiny electrostatic tick / brief hot sizzle fleck
+                    float spark = (_arc_sign * 0.45f + (white - _lp_hiss) * 0.55f);
+                    rail_vibe_audio = spark * _arc_env;
+                    _arc_env *= 0.87f;
+                }
             }
-            rail_vibe_audio = floor_hum + floor_hiss + pop_sig;
+            // Compensate for preamp gain so cranking AMP keeps voltage artifacts subtle
+            float amp_comp = 1.0f / (1.0f + amp_knob * amp_knob * 4.5f);
+            rail_vibe_audio *= amp_comp;
         }
 
         // Duck idle voltage artifacts gently underneath incoming audio so they breathe in the quiet gaps
