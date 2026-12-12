@@ -156,31 +156,46 @@ public:
         float rail_vibe_audio = 0.0f;
         if (lo_vibe > 0.001f || hi_vibe > 0.001f) {
             float amt = (lo_vibe > 0.001f) ? lo_vibe : (hi_vibe * hi_vibe);
-            // No static hum/hiss fade-in: only sporadic, organic analog sputters (undervolt) or micro-ESD flecks (overvolt)
+            // Irregular organic breathing LFO so LV/HV sputter & shimmer instead of sounding like a flat fade-in
+            float rate = (lo_vibe > 0.001f) ? (0.00018f + 0.00045f * amt) : (0.00045f + 0.00110f * amt);
+            _mb_phase += rate * (0.65f + 0.70f * std::abs(white));
+            if (_mb_phase >= kTwoPi) _mb_phase -= kTwoPi;
+            float breath_target = 0.5f + 0.5f * FastSin(_mb_phase);
+            breath_target = breath_target * breath_target; // organic puffs with quiet troughs
+            _mb_env += (breath_target - _mb_env) * 0.004f;
+
+            // Sporadic analog events: capacitor thumps (LV) or micro-ESD sparks (HV)
             if (_vibe_timer > 0) {
                 _vibe_timer--;
             } else {
-                // Wide irregular spacing (~0.5s..4.5s at mild stress, tighter at full extreme)
-                uint32_t span = static_cast<uint32_t>(170000.0f - amt * 115000.0f);
-                _vibe_timer = 18000u + (_crackle_rng % span);
-                _arc_env = (0.0032f + 0.0048f * amt) * (0.35f + 0.65f * std::abs(white));
+                uint32_t span = static_cast<uint32_t>(120000.0f - amt * 82000.0f);
+                _vibe_timer = 11000u + (_crackle_rng % span);
+                _arc_env = (0.0045f + 0.0065f * amt) * (0.40f + 0.60f * std::abs(white));
                 _arc_sign = (_crackle_rng & 0x10000u) ? 1.0f : -1.0f;
             }
-            if (_arc_env > 0.00005f) {
-                if (lo_vibe > 0.001f) {
-                    // Undervolt: soft warm capacitor thump / brief dying-bias sputter
-                    float thump = (_arc_sign * 0.55f + FastSin(_phase) * 0.30f + _lp_hiss * 0.15f);
-                    rail_vibe_audio = thump * _arc_env;
-                    _arc_env *= 0.965f;
-                } else {
-                    // Overvolt: crisp tiny electrostatic tick / brief hot sizzle fleck
-                    float spark = (_arc_sign * 0.45f + (white - _lp_hiss) * 0.55f);
-                    rail_vibe_audio = spark * _arc_env;
+
+            if (lo_vibe > 0.001f) {
+                // LV: breathing warm 50 Hz capacitor sag + dusty vinyl crackle + soft thumps
+                float sag_bed = (FastSin(_phase) * 0.0022f + _crackle_filter * 0.0045f) * amt * _mb_env;
+                float thump = 0.0f;
+                if (_arc_env > 0.00005f) {
+                    thump = (_arc_sign * 0.55f + FastSin(_phase) * 0.30f + _lp_hiss * 0.15f) * _arc_env;
+                    _arc_env *= 0.962f;
+                }
+                rail_vibe_audio = sag_bed + thump;
+            } else {
+                // HV: flickering hot thermal sizzle (HP noise) + crisp micro-ESD ticks
+                float hp_noise = white - _lp_hiss;
+                float sizzle_bed = (hp_noise * 0.0020f + _crackle_filter * 0.0038f) * amt * _mb_env;
+                float spark = 0.0f;
+                if (_arc_env > 0.00005f) {
+                    spark = (_arc_sign * 0.45f + hp_noise * 0.55f) * _arc_env;
                     _arc_env *= 0.87f;
                 }
+                rail_vibe_audio = sizzle_bed + spark;
             }
-            // Compensate for preamp gain so cranking AMP keeps voltage artifacts subtle
-            float amp_comp = 1.0f / (1.0f + amp_knob * amp_knob * 4.5f);
+            // Gentle preamp compensation: alive at noon AMP, never blows up at max AMP
+            float amp_comp = 1.0f / (1.0f + amp_knob * amp_knob * 2.2f);
             rail_vibe_audio *= amp_comp;
         }
 
