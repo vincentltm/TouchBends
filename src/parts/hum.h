@@ -120,14 +120,14 @@ public:
             }
         }
 
-        // Self-generated hardware artifacts at voltage extremes (smooth quadratic fade-in away from center 9V)
+        // Self-generated hardware artifacts only in true outer voltage extremes
         float lo_vibe = 0.0f;
-        if (v_rail_eff < 0.65f && v_rail_eff > 0.022f) {
-            float lo = std::clamp((0.65f - v_rail_eff) / 0.60f, 0.0f, 1.0f);
+        if (v_rail_eff < 0.36f && v_rail_eff > 0.022f) {
+            float lo = std::clamp((0.36f - v_rail_eff) / 0.31f, 0.0f, 1.0f);
             float alive = std::clamp((v_rail_eff - 0.022f) / 0.035f, 0.0f, 1.0f);
-            lo_vibe = lo * lo * alive;
+            lo_vibe = lo * lo * lo * alive;
         }
-        float hi_vibe = (overvolt > 0.22f) ? std::clamp((overvolt - 0.22f) / 0.78f, 0.0f, 1.0f) : 0.0f;
+        float hi_vibe = (overvolt > 0.45f) ? std::clamp((overvolt - 0.45f) / 0.55f, 0.0f, 1.0f) : 0.0f;
 
         if (_smooth_gnd_hum < 0.0002f && ms_activity <= 0.01f && lo_vibe <= 0.001f && hi_vibe <= 0.001f) {
             out_hum = 0.0f;
@@ -176,7 +176,7 @@ public:
 
             if (lo_vibe > 0.001f) {
                 // LV: breathing warm 50 Hz capacitor sag + dusty vinyl crackle + soft thumps
-                float sag_bed = (FastSin(_phase) * 0.0022f + _crackle_filter * 0.0045f) * amt * _mb_env;
+                float sag_bed = (FastSin(_phase) * 0.0020f + _crackle_filter * 0.0038f) * amt * _mb_env;
                 float thump = 0.0f;
                 if (_arc_env > 0.00005f) {
                     thump = (_arc_sign * 0.55f + FastSin(_phase) * 0.30f + _lp_hiss * 0.15f) * _arc_env;
@@ -184,15 +184,14 @@ public:
                 }
                 rail_vibe_audio = sag_bed + thump;
             } else {
-                // HV: flickering hot thermal sizzle (HP noise) + crisp micro-ESD ticks
-                float hp_noise = white - _lp_hiss;
-                float sizzle_bed = (hp_noise * 0.0020f + _crackle_filter * 0.0038f) * amt * _mb_env;
-                float spark = 0.0f;
+                // HV: faint warm 100 Hz transformer hum breathing + razor-thin electrical needle ticks (no noise-burst snares!)
+                float hum_bed = (FastSin(_phase * 2.0f) * 0.0016f + FastSin(_phase * 4.0f) * 0.0006f) * amt * _mb_env;
+                float tick = 0.0f;
                 if (_arc_env > 0.00005f) {
-                    spark = (_arc_sign * 0.45f + hp_noise * 0.55f) * _arc_env;
-                    _arc_env *= 0.87f;
+                    tick = _arc_sign * _arc_env * 0.75f;
+                    _arc_env *= 0.58f; // ultra-short <0.2ms electrical impulse tick, never a snare burst
                 }
-                rail_vibe_audio = sizzle_bed + spark;
+                rail_vibe_audio = hum_bed + tick;
             }
             // Gentle preamp compensation: alive at noon AMP, never blows up at max AMP
             float amp_comp = 1.0f / (1.0f + amp_knob * amp_knob * 2.2f);
