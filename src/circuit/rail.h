@@ -16,7 +16,7 @@ public:
         Reset();
     }
 
-    void Reset() {
+    BENDS_COLD void Reset() {
         _fader_vcc = 1.0f;
         _cap_voltage = 1.0f;
         _effective_vcc = 1.0f;

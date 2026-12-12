@@ -24,7 +24,7 @@ public:
         Reset();
     }
 
-    void Reset() {
+    BENDS_COLD void Reset() {
         _has_latched_snapshot = false;
         _prev_is_latched = false;
         _was_touching_in_latch = false;

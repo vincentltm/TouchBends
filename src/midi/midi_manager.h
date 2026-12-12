@@ -51,6 +51,13 @@ public:
         _midi_switch_b_freeze = false;
         _midi_switch_b_latched = false;
         _last_switch_b_pos = -1;
+
+        for (int i = 0; i < 8; ++i) _tx_knob[i] = 255;
+        for (int i = 0; i < 12; ++i) _tx_pad[i] = 255;
+        _tx_sw_a = 255;
+        _tx_sw_b = 255;
+        _last_tx_ms = 0;
+        _tx_force_sync = false;
     }
 
     // Called from the surface thread (~1 kHz)
@@ -137,10 +144,18 @@ public:
         frame.midi_trigger_cnt = _midi_trigger_cnt;
         frame.midi_legato = _is_legato;
         frame.midi_clk_rate = _has_midi_clock ? _tempo_hz : -1.0f;
+
+        // Lightweight USB MIDI telemetry out (~33 Hz, changed values only) for TouchBendsWeb Live Manual
+        if (_tx_force_sync || (now - _last_tx_ms >= 30)) {
+            _last_tx_ms = now;
+            bool force = _tx_force_sync;
+            _tx_force_sync = false;
+            SendTelemetry(frame, force);
+        }
     }
 
 private:
-    void HandleMidiEvent(daisy::MidiEvent ev, ControlFrame& frame, uint32_t now) {
+    BENDS_COLD void HandleMidiEvent(daisy::MidiEvent ev, ControlFrame& frame, uint32_t now) {
         if (ev.type == daisy::MidiMessageType::ControlChange) {
             auto cc = ev.AsControlChange();
             uint8_t num = cc.control_number;
@@ -148,6 +163,8 @@ private:
 
             if (num == 1) { // CC 1 Mod Wheel
                 _mod_wheel = norm;
+            } else if (num == 120) { // Web Companion requests full state snapshot
+                _tx_force_sync = true;
             } else if (num >= 14 && num <= 21) {
                 int idx = num - 14;
                 _midi_val[idx] = norm;
@@ -266,7 +283,50 @@ private:
         }
     }
 
+    BENDS_COLD void SendCC(uint8_t cc, uint8_t val) {
+        uint8_t msg[3] = { 0xB0, cc, val };
+        _midi.SendMessage(msg, 3);
+    }
+
+    BENDS_COLD void SendTelemetry(const ControlFrame& frame, bool force) {
+        static constexpr uint8_t kKnobCC[8] = { 14, 15, 16, 17, 18, 19, 1, 21 };
+        const float* controls = &frame.s30_amp;
+        for (int i = 0; i < 8; ++i) {
+            uint8_t v = static_cast<uint8_t>(std::clamp(controls[i], 0.0f, 1.0f) * 127.0f + 0.5f);
+            if (force || v != _tx_knob[i]) {
+                _tx_knob[i] = v;
+                SendCC(kKnobCC[i], v);
+            }
+        }
+        uint8_t sw_a = (frame.osc_mode == 2) ? 0 : ((frame.osc_mode == 1) ? 64 : 127);
+        if (force || sw_a != _tx_sw_a) {
+            _tx_sw_a = sw_a;
+            SendCC(80, sw_a);
+        }
+        uint8_t sw_b = frame.is_latched ? 0 : (frame.is_frozen ? 127 : 64);
+        if (force || sw_b != _tx_sw_b) {
+            _tx_sw_b = sw_b;
+            SendCC(81, sw_b);
+        }
+        for (int i = 0; i < 12; ++i) {
+            uint8_t p = static_cast<uint8_t>(std::clamp(frame.pressures[i], 0.0f, 1.0f) * 127.0f + 0.5f);
+            uint8_t prev = _tx_pad[i];
+            int diff = static_cast<int>(p) - static_cast<int>(prev);
+            if (force || (p == 0 && prev != 0) || (p > 0 && prev == 0) || diff >= 2 || diff <= -2) {
+                _tx_pad[i] = p;
+                SendCC(static_cast<uint8_t>(30 + i), p);
+            }
+        }
+    }
+
     daisy::MidiUsbHandler  _midi;
+
+    uint8_t  _tx_knob[8]{};
+    uint8_t  _tx_pad[12]{};
+    uint8_t  _tx_sw_a{255};
+    uint8_t  _tx_sw_b{255};
+    uint32_t _last_tx_ms{0};
+    bool     _tx_force_sync{false};
 
     float _midi_val[8];
     bool  _midi_override[8];
