@@ -52,16 +52,14 @@ public:
         _midi_switch_b_latched = false;
         _last_switch_b_pos = -1;
 
-        for (int i = 0; i < 8; ++i) _tx_knob[i] = 255;
-        for (int i = 0; i < 12; ++i) _tx_pad[i] = 255;
-        _tx_sw_a = 255;
-        _tx_sw_b = 255;
+        for (int i = 0; i < 24; ++i) _tx_cache[i] = 255;
         _last_tx_ms = 0;
         _tx_sync_idx = 255;
+        _tx_scan_idx = 0;
     }
 
     // Called from the surface thread (~1 kHz)
-    BENDS_COLD void Process(ControlFrame& frame) {
+    BENDS_COLD void Process(ControlFrame& frame, uint16_t latched_mask = 0) {
         _midi.Listen();
 
         uint32_t now = daisy::System::GetNow();
@@ -145,16 +143,21 @@ public:
         frame.midi_legato = _is_legato;
         frame.midi_clk_rate = _has_midi_clock ? _tempo_hz : -1.0f;
 
-        // Paced initial state dump (1 CC every 3ms so STM32 USB FS never drops a packet)
-        if (_tx_sync_idx < 11) {
-            if (now - _last_tx_ms >= 3) {
+        // Paced USB MIDI telemetry out: at most 1 CC every 2ms so STM32 USB FS never drops packets
+        if (now - _last_tx_ms >= 2) {
+            if (_tx_sync_idx < 13) {
                 _last_tx_ms = now;
-                SendSyncStep(frame, _tx_sync_idx++);
+                SendItem(frame, latched_mask, _tx_sync_idx++, true);
+            } else {
+                for (uint8_t k = 0; k < 24; ++k) {
+                    uint8_t idx = _tx_scan_idx;
+                    _tx_scan_idx = (idx + 1 >= 24) ? 0 : (idx + 1);
+                    if (SendItem(frame, latched_mask, idx, false)) {
+                        _last_tx_ms = now;
+                        break;
+                    }
+                }
             }
-        } else if (now - _last_tx_ms >= 30) {
-            // Lightweight USB MIDI telemetry out (~33 Hz, changed values only)
-            _last_tx_ms = now;
-            SendTelemetry(frame);
         }
     }
 
@@ -292,48 +295,50 @@ private:
         _midi.SendMessage(msg, 3);
     }
 
-    BENDS_COLD void SendControlItem(const ControlFrame& frame, uint8_t idx, bool force) {
-        static constexpr uint8_t kKnobCC[8] = { 14, 15, 16, 17, 18, 19, 1, 21 };
-        if (idx < 8) {
-            const float* controls = &frame.s30_amp;
-            uint8_t v = static_cast<uint8_t>(std::clamp(controls[idx], 0.0f, 1.0f) * 127.0f + 0.5f);
-            if (force || v != _tx_knob[idx]) { _tx_knob[idx] = v; SendCC(kKnobCC[idx], v); }
-        } else if (idx == 8) {
-            uint8_t sw_a = (frame.osc_mode == 2) ? 0 : ((frame.osc_mode == 1) ? 64 : 127);
-            if (force || sw_a != _tx_sw_a) { _tx_sw_a = sw_a; SendCC(80, sw_a); }
-        } else if (idx == 9) {
-            uint8_t sw_b = frame.is_latched ? 0 : (frame.is_frozen ? 127 : 64);
-            if (force || sw_b != _tx_sw_b) { _tx_sw_b = sw_b; SendCC(81, sw_b); }
-        } else if (idx == 10 && force) {
+    static inline uint8_t ToCC7(float x) {
+        int v = static_cast<int>(x * 127.0f + 0.5f);
+        return static_cast<uint8_t>(v < 0 ? 0 : (v > 127 ? 127 : v));
+    }
+
+    BENDS_COLD bool SendItem(const ControlFrame& frame, uint16_t latched_mask, uint8_t idx, bool force) {
+        if (idx == 12 && force) {
             SendCC(118, 10); // Firmware version: v0.10
+            return true;
         }
-    }
-
-    BENDS_COLD void SendSyncStep(const ControlFrame& frame, uint8_t idx) {
-        SendControlItem(frame, idx, true);
-    }
-
-    BENDS_COLD void SendTelemetry(const ControlFrame& frame) {
-        for (uint8_t i = 0; i < 10; ++i) SendControlItem(frame, i, false);
-        for (int i = 0; i < 12; ++i) {
-            uint8_t p = static_cast<uint8_t>(std::clamp(frame.pressures[i], 0.0f, 1.0f) * 127.0f + 0.5f);
-            uint8_t prev = _tx_pad[i];
-            int diff = static_cast<int>(p) - static_cast<int>(prev);
-            if ((p == 0 && prev != 0) || (p > 0 && prev == 0) || diff >= 2 || diff <= -2) {
-                _tx_pad[i] = p;
-                SendCC(static_cast<uint8_t>(30 + i), p);
-            }
+        static constexpr uint8_t kCC[12] = { 14, 15, 16, 17, 18, 19, 1, 21, 80, 81, 116, 117 };
+        uint8_t cc = (idx < 12) ? kCC[idx] : static_cast<uint8_t>(18 + idx);
+        uint8_t v = 0;
+        if (idx < 8) {
+            v = ToCC7((&frame.s30_amp)[idx]);
+        } else if (idx == 8) {
+            v = (frame.osc_mode == 2) ? 0 : ((frame.osc_mode == 1) ? 64 : 127);
+        } else if (idx == 9) {
+            v = frame.is_latched ? 0 : (frame.is_frozen ? 127 : 64);
+        } else if (idx == 10) {
+            v = static_cast<uint8_t>(latched_mask & 0x3Fu);
+        } else if (idx == 11) {
+            v = static_cast<uint8_t>((latched_mask >> 6) & 0x3Fu);
+        } else {
+            v = ToCC7(frame.pressures[idx - 12]);
         }
+        uint8_t prev = _tx_cache[idx];
+        bool changed = (idx < 12)
+            ? (v != prev)
+            : ((v == 0) != (prev == 0) || std::abs(static_cast<int>(v) - static_cast<int>(prev)) >= 2);
+        if (force || changed) {
+            _tx_cache[idx] = v;
+            SendCC(cc, v);
+            return true;
+        }
+        return false;
     }
 
     daisy::MidiUsbHandler  _midi;
 
-    uint8_t  _tx_knob[8]{};
-    uint8_t  _tx_pad[12]{};
-    uint8_t  _tx_sw_a{255};
-    uint8_t  _tx_sw_b{255};
+    uint8_t  _tx_cache[24]{};
     uint32_t _last_tx_ms{0};
     uint8_t  _tx_sync_idx{255};
+    uint8_t  _tx_scan_idx{0};
 
     float _midi_val[8];
     bool  _midi_override[8];

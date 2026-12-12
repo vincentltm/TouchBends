@@ -89,7 +89,14 @@ public:
         frame.tap_vel_p10 = _tap_vel_p10;
 
 #if !RUN_PERF_TEST
-        _midi.Process(frame);
+        uint16_t latched_mask = 0;
+        if (frame.is_latched) {
+            const auto& c = _circuit.GetContacts();
+            for (size_t i = 0; i < 12; ++i) {
+                if (c.LatchedPressure(i) > 0.02f) latched_mask |= (1u << i);
+            }
+        }
+        _midi.Process(frame, latched_mask);
 #endif
 
         frame.frame_index++;
