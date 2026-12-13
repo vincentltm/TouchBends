@@ -64,7 +64,7 @@ public:
                 r *= FastPow2(fm_input * 0.35f);
             }
             if (__builtin_expect(mods.rate_mod > 0.001f, 0)) {
-                r *= std::clamp(FastPow2(mods.rate_mod * osc_sig * 0.50f), 0.5f, 2.0f);
+                r *= std::clamp(FastPow2(mods.rate_mod * osc_sig * 1.35f), 0.25f, 4.0f);
             }
             _cached_eff_rate = std::clamp(r, 0.05f, 12000.0f);
             _cached_phase_inc = _cached_eff_rate * _inv_sample_rate;

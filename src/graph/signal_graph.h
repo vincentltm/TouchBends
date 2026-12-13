@@ -482,7 +482,7 @@ public:
 
         // Block-rate invariant precomputations
         ctx.cmods_base.hold = amounts.Get(Slot::ClkHold);
-        ctx.cmods_base.rate_mod = 0.0f;
+        ctx.cmods_base.rate_mod = amounts.Get(Slot::DlyClockFm);
         ctx.cmods_base.swing = amounts.Get(Slot::ClkSwing);
 
         ctx.omods_base.sub_octave = amounts.Get(Slot::OscSubOctave);
