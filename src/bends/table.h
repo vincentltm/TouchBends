@@ -75,7 +75,6 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(Vcc, Clk, Slot::DlySparkle,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
     // OSC <-> CLK: Pitch vibrato, analog chorus, and clock FM
     BEND_PAIR(Osc, Clk, Slot::DlyClockFm,     Sig::One,      0.85f, When::Always, Flag::NoBleed),
-    BEND_PAIR(Osc, Clk, Slot::OscRunglerLock, Sig::One,      1.00f, When::Rnd,    Flag::None),
     BEND_PAIR(Clk, Amp, Slot::AmpTremolo,     Sig::ClkPulse, 1.00f, When::Always, Flag::None),
     BEND_PAIR(Clk, Flt, Slot::FltClockStep,   Sig::ClkPulse, 0.30f, When::Always, Flag::None),
     BEND_PAIR(Clk, Fbk, Slot::DlyClockBurst,  Sig::ClkPulse, 0.85f, When::Always, Flag::None),
