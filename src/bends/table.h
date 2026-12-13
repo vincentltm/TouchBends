@@ -27,9 +27,7 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(Rst, Dly, Slot::DlyRestart,     Sig::One,      1.00f, When::Always, Flag::None),
 
     // OSC - FLT: Audio-rate filter cutoff FM
-    BEND_PAIR(Osc, Flt, Slot::FltCutoff,      Sig::Osc,      2.40f, When::Saw,    Flag::NoBleed),
-    BEND_PAIR(Osc, Flt, Slot::FltCutoff,      Sig::Osc,      2.20f, When::Sin,    Flag::NoBleed),
-    BEND_PAIR(Osc, Flt, Slot::FltCutoff,      Sig::Osc,      2.50f, When::Rnd,    Flag::NoBleed),
+    BEND_PAIR(Osc, Flt, Slot::FltCutoff,      Sig::Osc,      2.40f, When::Always, Flag::NoBleed),
 
     // OSC - AMP: Inject oscillator into preamp input
     BEND_PAIR(Osc, Amp, Slot::AmpOscVoice,    Sig::One,      1.00f, When::Always, Flag::NoBleed),
@@ -90,9 +88,9 @@ constexpr Bend kMasterBendTable[] = {
     // DLY - MIX: Memory bus short / data hold
     BEND_PAIR(Dly, Mix, Slot::DlyDataShort,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
-    // VCC Overdrive & Envelope-Sensitive Wavefolding (warm baseline + dynamic InEnv harmonics)
-    BEND_PAIR(Vcc, Amp, Slot::FltWavefold,    Sig::One,      0.38f, When::Always,  Flag::NoBleed),
-    BEND_PAIR(Vcc, Amp, Slot::FltWavefold,    Sig::InEnv,    1.15f, When::Always,  Flag::NoBleed),
+    // VCC Overdrive & Envelope-Sensitive Wavefolding (warm baseline + dynamic InEnv drive)
+    BEND_PAIR(Vcc, Amp, Slot::FltWavefold,    Sig::One,      0.75f, When::Always,  Flag::NoBleed),
+    BEND_PAIR(Vcc, Amp, Slot::PreampDrive,    Sig::InEnv,    1.15f, When::Always,  Flag::NoBleed),
     BEND_PAIR(Vcc, Amp, Slot::PreampDrive,    Sig::One,      0.60f, When::Always,  Flag::None),
     BEND_PAIR(Vcc, Amp, Slot::PreampBias,     Sig::One,      0.35f, When::Always,  Flag::None),
     BEND_PAIR(Vcc, Flt, Slot::FltCutoff,      Sig::One,      4.00f, When::Always,  Flag::NoBleed),
@@ -177,13 +175,13 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(Dly, In,  Slot::DlyPingPong,    Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // AMP - RST: Preamp spikes into reset bus -> strobe dropouts & address jumps
-    BEND_PAIR(Amp, Rst, Slot::DlyDropout,     Sig::PreampOut, 1.00f, When::Always, Flag::NoBleed),
+    BEND_PAIR(Amp, Rst, Slot::DlyDropout,     Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // IN - RST: Acoustic contact mic tap resets delay playback head to live write head
     BEND_PAIR(In,  Rst, Slot::DlyRestart,     Sig::One,      1.00f, When::Always, Flag::Onset),
 
-    // OUT - RST: Master output audio peaks spike reset line -> clock freeze/hold
-    BEND_PAIR(Out, Rst, Slot::ClkHold,        Sig::OutEnv,   1.00f, When::Always, Flag::NoBleed),
+    // OUT - RST: Master output spikes reset line -> clock freeze/hold
+    BEND_PAIR(Out, Rst, Slot::ClkHold,        Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // IN - MIX: Acoustic contact mic routed directly to mixer (dry tactile bypass)
     BEND_PAIR(In,  Mix, Slot::MixAmpDirect,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
@@ -200,7 +198,8 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(In,  Vcc, Slot::PreampDrive,    Sig::One,      1.80f, When::Always, Flag::NoBleed),
 
     // OUT - VCC: Master audio output into power rail -> dynamic rail sag & runaway pumping
-    BEND_PAIR(Out, Vcc, Slot::DlyRunaway,     Sig::OutEnv,   1.20f, When::Always, Flag::None),
+    BEND_PAIR(Out, Vcc, Slot::DlyRunaway,     Sig::One,      0.95f, When::Always, Flag::None),
+    BEND_PAIR(Out, Vcc, Slot::PreampDrive,    Sig::OutEnv,   1.20f, When::Always, Flag::None),
 
     // -------------------------------------------------------------------------
     // 3. Solo Pad Touch
