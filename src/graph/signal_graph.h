@@ -971,25 +971,21 @@ public:
             }
 
             float phase_mod = cached_dly_phase * 320.0f;
-            if (cur_dly_clk_fm > 0.005f) {
-                if (state.osc_mode == Oscillator::ModeSin) {
-                    float sin_wave = FastSin(_buf_osc_phase[n] * kTwoPi);
-                    phase_mod += sin_wave * (cur_dly_clk_fm * _cached_clk_vibrato_span);
-                } else if (state.osc_mode == Oscillator::ModeSaw) {
-                    float saw_phase = _buf_osc_phase[n];
-                    float grain_ramp = saw_phase;
-                    if (__builtin_expect(saw_phase > 0.94f, 0)) {
-                        float edge = (1.0f - saw_phase) * (1.0f / 0.06f);
-                        grain_ramp = 0.94f + (saw_phase - 0.94f) * edge;
-                    }
-                    float saw_wave = (grain_ramp - 0.47f) * 2.0f;
-                    phase_mod += saw_wave * (cur_dly_clk_fm * _cached_clk_vibrato_span);
-                }
-            }
-
             float dly_clk_fm = cached_dly_clk_fm;
-            if (state.osc_mode == Oscillator::ModeRnd && cur_dly_clk_fm > 0.01f) {
-                dly_clk_fm += _osc.RndHeld() * 0.85f * cur_dly_clk_fm;
+            if (cur_dly_clk_fm > 0.005f) {
+                float w = _osc.RndHeld();
+                if (state.osc_mode == Oscillator::ModeSin) {
+                    w = FastSin(_buf_osc_phase[n] * kTwoPi);
+                } else if (state.osc_mode == Oscillator::ModeSaw) {
+                    float sp = _buf_osc_phase[n];
+                    float gr = (sp > 0.94f) ? (0.94f + (sp - 0.94f) * (1.0f - sp) * (1.0f / 0.06f)) : sp;
+                    w = (gr - 0.47f) * 2.0f;
+                }
+                if (frame.is_frozen || state.osc_mode == Oscillator::ModeRnd) {
+                    dly_clk_fm += w * 0.85f * cur_dly_clk_fm;
+                } else {
+                    phase_mod += w * (cur_dly_clk_fm * _cached_clk_vibrato_span);
+                }
             }
 
             if (state.topology.lissajous_cloud) {
