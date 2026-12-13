@@ -105,6 +105,7 @@ constexpr Bend kMasterBendTable[] = {
     BEND_PAIR(Osc, Gnd, Slot::OscSubOctave,   Sig::One,      1.00f, When::Always, Flag::NoBleed),
     BEND_PAIR(Osc, Gnd, Slot::AmpOscVoice,    Sig::One,      0.42f, When::Always, Flag::NoBleed),
     BEND_PAIR(Osc, Rst, Slot::OscSync,        Sig::One,      1.00f, When::Always, Flag::None),
+    BEND_PAIR(Osc, Rst, Slot::OscRunglerLock, Sig::One,      1.00f, When::Rnd,    Flag::None),
     BEND_PAIR(Vcc, Gnd, Slot::Microsounds,    Sig::One,      1.00f, When::Always, Flag::NoBleed),
 
     // Feedback Loop & Output Routing

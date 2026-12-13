@@ -141,11 +141,6 @@ public:
             }
         }
 
-        // In ModeRnd with Rungler Lock engaged (CLK <-> OSC), synchronize the stepped melody to clock downbeats
-        if (mode == ModeRnd && mods.rungler_lock > 0.05f && clk_beat) {
-            _phase = 1.0f;
-        }
-
         float phase_inc = freq * dt;
         _phase += phase_inc;
         if (_phase >= 1.0f) {
