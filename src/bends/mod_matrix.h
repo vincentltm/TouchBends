@@ -81,6 +81,11 @@ public:
         int8_t idx = SlotToModIndex(slot);
         return (idx >= 0) ? (_counts[idx] > 0) : false;
     }
+    inline float SlotDepth(ModSlotIndex slot_idx) const {
+        float sum = 0.0f;
+        for (uint8_t i = 0; i < _counts[slot_idx]; ++i) sum += std::abs(_entries[slot_idx][i].gain);
+        return sum;
+    }
     inline uint16_t UsedSignalsMask() const { return _used_signals_mask; }
 
     // Evaluate active modulation routes for slot

@@ -108,7 +108,7 @@ constexpr Bend kMasterBendTable[] = {
 
     // Feedback Loop & Output Routing
     BEND_PAIR(Flt, Fbk, Slot::DlyFilterLoop,  Sig::One,      1.00f, When::Always, Flag::NoBleed),
-    BEND_PAIR(Osc, Fbk, Slot::DlyRecircFm,    Sig::Osc,      0.95f, When::Always, Flag::None),
+    BEND_PAIR(Osc, Fbk, Slot::DlyRecircFm,    Sig::One,      0.95f, When::Always, Flag::None),
     // FBK - MIX: Infinite Loop Bed (locks feedback loop at exact unity gain without runaway distortion)
     BEND_PAIR(Fbk, Mix, Slot::DlyInfiniteHold, Sig::One,     1.00f, When::Always, Flag::NoBleed),
     BEND_PAIR(Mix, Gnd, Slot::MixWetOnly,     Sig::One,      1.00f, When::Always, Flag::NoBleed),

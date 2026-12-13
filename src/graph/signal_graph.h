@@ -330,6 +330,7 @@ public:
             state.delay_regs.time.RequestJump(base_samp, 128);
         }
 
+        state.delay_regs.feedback.recirc_fm = amounts.Get(Slot::DlyRecircFm);
         _delay.PrepareBlock(eff_dly_knob, state.s33_clk, state.delay_regs, 0.0f, override_delay_samples, instant_dly);
 
         _input.PrepareBlock(state.s30_amp);
@@ -413,7 +414,6 @@ public:
         bool has_mod_flt_clk{false};
         bool has_mod_dly_phase{false};
         bool has_mod_dly_clk_fm{false};
-        bool has_mod_dly_recirc{false};
         bool has_mod_dly_burst{false};
         bool has_mod_mix_trem{false};
 
@@ -432,7 +432,6 @@ public:
         float amt_flt_cutoff{0.0f};
         float amt_flt_clk{0.0f};
         float amt_dly_phase{0.0f};
-        float amt_dly_recirc{0.0f};
         float amt_dly_burst{0.0f};
         float amt_osc_fm{0.0f};
         float amt_amp_trem{0.0f};
@@ -575,7 +574,6 @@ public:
         ctx.has_mod_flt_clk    = ctx.has_any_mod && matrix.HasSlot(kModFltClockStep);
         ctx.has_mod_dly_phase  = ctx.has_any_mod && matrix.HasSlot(kModDlyPhaseMod);
         ctx.has_mod_dly_clk_fm = ctx.has_any_mod && matrix.HasSlot(kModDlyClockFm);
-        ctx.has_mod_dly_recirc = ctx.has_any_mod && matrix.HasSlot(kModDlyRecircFm);
         ctx.has_mod_dly_burst  = ctx.has_any_mod && matrix.HasSlot(kModDlyClockBurst);
         ctx.has_mod_mix_trem   = ctx.has_any_mod && matrix.HasSlot(kModMixTremolo);
         if (ctx.has_any_mod) {
@@ -597,13 +595,12 @@ public:
         ctx.amt_flt_cutoff   = amounts.Get(Slot::FltCutoff);
         ctx.amt_flt_clk      = amounts.Get(Slot::FltClockStep);
         ctx.amt_dly_phase    = amounts.Get(Slot::DlyPhaseMod);
-        ctx.amt_dly_recirc   = amounts.Get(Slot::DlyRecircFm);
         ctx.amt_dly_burst    = amounts.Get(Slot::DlyClockBurst);
         ctx.amt_osc_fm       = amounts.Get(Slot::OscFm);
         ctx.amt_amp_trem     = amounts.Get(Slot::AmpTremolo);
         ctx.amt_pre_drive    = amounts.Get(Slot::PreampDrive);
         ctx.amt_dly_clk_fm   = amounts.Get(Slot::DlyClockFm);
-        ctx.amt_mix_trem     = amounts.Get(Slot::MixTremolo);
+        ctx.amt_mix_trem     = std::max(amounts.Get(Slot::MixTremolo), matrix.SlotDepth(kModMixTremolo));
         ctx.amt_flt_loop     = amounts.Get(Slot::AmpFltLoop);
         ctx.amt_fbk_loop     = amounts.Get(Slot::AmpFbkLoop);
         ctx.amt_hum_voice    = amounts.Get(Slot::HumVoice);
@@ -661,7 +658,6 @@ public:
         float cached_flt_clk     = ctx.amt_flt_clk;
         float cached_flt_cutoff_eff = cur_flt_cutoff;
         float cached_dly_phase   = ctx.amt_dly_phase;
-        float cached_dly_recirc  = ctx.amt_dly_recirc;
         float cached_dly_burst   = ctx.amt_dly_burst;
         float cached_dly_clk_fm  = 0.0f;
         float cached_mix_trem    = ctx.amt_mix_trem;
@@ -961,7 +957,6 @@ public:
                 case 1:
                     if (ctx.has_mod_dly_clk_fm) cached_dly_clk_fm = matrix.Eval(kModDlyClockFm, 0.0f, _bus.sig_array);
                     if (ctx.has_mod_dly_phase)  cached_dly_phase  = matrix.Eval(kModDlyPhaseMod, ctx.amt_dly_phase, _bus.sig_array);
-                    if (ctx.has_mod_dly_recirc) cached_dly_recirc = matrix.Eval(kModDlyRecircFm, ctx.amt_dly_recirc, _bus.sig_array);
                     break;
                 case 2:
                     if (ctx.has_mod_dly_burst)  cached_dly_burst  = matrix.Eval(kModDlyClockBurst, ctx.amt_dly_burst, _bus.sig_array);
@@ -1000,7 +995,6 @@ public:
 
             state.delay_regs.time.mod_offset = phase_mod;
             state.delay_regs.clock.fm = dly_clk_fm;
-            state.delay_regs.feedback.recirc_fm = cached_dly_recirc;
             float burst = cached_dly_burst;
             float fbk_gain = ctx.base_fbk_gain + burst * 0.45f;
 

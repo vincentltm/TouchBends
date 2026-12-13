@@ -108,7 +108,7 @@ public:
 
     __attribute__((always_inline)) inline Stereo Process(Stereo wet,
                                                          float osc_sig,
-                                                         const FeedbackRegisters& /*reg*/ = {},
+                                                         const FeedbackRegisters& reg = {},
                                                          float delay_knob_u = 0.5f,
                                                          float in_env = 0.0f) {
         // Per-sample parameter interpolation
@@ -151,15 +151,16 @@ public:
             _wet_out = crossed;
         }
 
-        // Linear ramped feedback gain
+        // Linear ramped feedback gain (+ per-sample clock burst / siren / karplus surge)
         _smooth_gain += _inc_gain;
+        float eff_fb_gain = (!_infinite_hold && reg.gain > _smooth_gain) ? reg.gain : _smooth_gain;
 
         // Dynamic delay ducking under loud peaks (< 0.20 disabled for short delays)
         float tucking = 1.0f;
         if (__builtin_expect(in_env > 0.08f && !_infinite_hold && delay_knob_u >= 0.20f, 0)) {
             tucking = 1.0f - std::min(0.06f, (in_env - 0.08f) * 0.15f);
         }
-        Stereo fb_sig = crossed * (_smooth_gain * tucking);
+        Stereo fb_sig = crossed * (eff_fb_gain * tucking);
 
         // DC offset stabilization
         _mud_decim = !_mud_decim;
