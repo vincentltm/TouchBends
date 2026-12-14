@@ -122,8 +122,8 @@ public:
 
         // Self-generated hardware artifacts only in true outer voltage extremes
         float lo_vibe = 0.0f;
-        if (v_rail_eff < 0.36f && v_rail_eff > 0.022f) {
-            float lo = std::clamp((0.36f - v_rail_eff) / 0.31f, 0.0f, 1.0f);
+        if (v_rail_eff < 0.24f && v_rail_eff > 0.022f) {
+            float lo = std::clamp((0.24f - v_rail_eff) / 0.21f, 0.0f, 1.0f);
             float alive = std::clamp((v_rail_eff - 0.022f) / 0.035f, 0.0f, 1.0f);
             lo_vibe = lo * lo * lo * alive;
         }

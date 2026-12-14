@@ -145,10 +145,10 @@ public:
         // Clean nominal zone around center (~0.35..0.66 on VCC fader); beyond that, crosstalk
         // ramps smoothly from rare subtle hairlines into dense, wild multi-pad shorts at the ends!
         {
-            const bool starve_xtalk = (starve > 0.30f);
+            const bool starve_xtalk = (starve > 0.60f);
             const bool over_xtalk = (overvolt > 0.30f);
             const float raw_i = starve_xtalk
-                ? std::clamp((starve - 0.30f) / 0.70f, 0.0f, 1.0f)
+                ? std::clamp((starve - 0.60f) * 2.5f, 0.0f, 1.0f)
                 : (over_xtalk ? std::clamp((overvolt - 0.30f) / 0.70f, 0.0f, 1.0f) : 0.0f);
             const float intensity = raw_i * raw_i; // smooth quadratic ramp (0 -> 1 with zero step)
 
@@ -351,7 +351,7 @@ public:
 
         // 3a. Voltage-extreme organic modulation for held & latched pads (smooth quadratic ramp from center)
         float pad_mod[kPhysicalNodes];
-        const float lo_u = (starve > 0.20f) ? std::clamp((starve - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
+        const float lo_u = (starve > 0.45f) ? std::clamp((starve - 0.45f) / 0.55f, 0.0f, 1.0f) : 0.0f;
         const float hi_u = (overvolt > 0.20f) ? std::clamp((overvolt - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
         const float lo_m = lo_u * lo_u;
         const float hi_m = hi_u * hi_u;

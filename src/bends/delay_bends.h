@@ -58,33 +58,33 @@ public:
     }
 
     void Update(DelayRegisters& reg, const DelayContext& ctx) {
-        // Word length reduction under starvation
+        // Word length reduction under deep starvation
         uint8_t target_res = 16;
         if (ctx.vcc <= 0.05f) {
             target_res = 8;
-        } else if (ctx.vcc <= 0.15f) {
+        } else if (ctx.vcc <= 0.10f) {
             target_res = 10;
-        } else if (ctx.vcc <= 0.28f) {
+        } else if (ctx.vcc <= 0.18f) {
             target_res = 12;
-        } else if (ctx.vcc <= 0.40f) {
+        } else if (ctx.vcc <= 0.25f) {
             target_res = 14;
         }
         reg.data.resolution = std::min(reg.data.resolution, target_res);
 
-        // DRAM bit rot simulation (< 0.25V)
-        if (ctx.vcc < 0.25f) {
-            float starve = (0.25f - ctx.vcc) * (1.0f / 0.25f);
-            reg.memory.rot_depth = std::max(reg.memory.rot_depth, starve * 0.25f);
+        // DRAM bit rot simulation (< 0.18V)
+        if (ctx.vcc < 0.18f) {
+            float starve = (0.18f - ctx.vcc) * 5.0f;
+            reg.memory.rot_depth = std::max(reg.memory.rot_depth, starve * 0.18f);
         }
 
-        // Bus bit retention under deep starvation (< 0.20V)
-        if (ctx.vcc < 0.20f) {
-            uint32_t sticky_mask = (ctx.vcc < 0.10f) ? 0x0040u : 0x0020u;
+        // Bus bit retention under deep starvation (< 0.10V)
+        if (ctx.vcc < 0.10f) {
+            uint32_t sticky_mask = (ctx.vcc < 0.05f) ? 0x0040u : 0x0020u;
             reg.data.stuck_mask = sticky_mask;
         }
 
-        // Low-voltage sneak glitch: sporadic beat repeat or reverse hiccup (< 0.32V)
-        if (ctx.vcc < 0.32f && !reg.time.is_chop && !ctx.is_frozen) {
+        // Low-voltage sneak glitch: sporadic beat repeat or reverse hiccup (< 0.18V)
+        if (ctx.vcc < 0.18f && !reg.time.is_chop && !ctx.is_frozen) {
             _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
 
             bool beat_edge = ctx.clk_beat && !_prev_beat;

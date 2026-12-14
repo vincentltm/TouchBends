@@ -128,7 +128,7 @@ public:
         };
 
         // Subtle circuit-wide thermal/brownout parameter drift (smooth quadratic ramp away from center 9V)
-        const float lo_du = (starve > 0.20f) ? std::clamp((starve - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
+        const float lo_du = (starve > 0.45f) ? std::clamp((starve - 0.45f) / 0.55f, 0.0f, 1.0f) : 0.0f;
         const float hi_du = (state.overvolt > 0.20f) ? std::clamp((state.overvolt - 0.20f) / 0.80f, 0.0f, 1.0f) : 0.0f;
         const float lo_drift = lo_du * lo_du;
         const float hi_drift = hi_du * hi_du;

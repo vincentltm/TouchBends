@@ -290,7 +290,7 @@ private:
         }
     }
 
-    BENDS_COLD void SendCC(uint8_t cc, uint8_t val) {
+    __attribute__((noinline)) BENDS_COLD void SendCC(uint8_t cc, uint8_t val) {
         uint8_t msg[3] = { 0xB0, cc, val };
         _midi.SendMessage(msg, 3);
     }
@@ -300,7 +300,7 @@ private:
         return static_cast<uint8_t>(v < 0 ? 0 : (v > 127 ? 127 : v));
     }
 
-    BENDS_COLD bool SendItem(const ControlFrame& frame, uint16_t latched_mask, uint8_t idx, bool force) {
+    __attribute__((noinline)) BENDS_COLD bool SendItem(const ControlFrame& frame, uint16_t latched_mask, uint8_t idx, bool force) {
         if (idx == 12 && force) {
             SendCC(118, 10); // Firmware version: v0.10
             return true;
