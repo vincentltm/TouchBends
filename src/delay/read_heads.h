@@ -41,6 +41,9 @@ public:
         _smooth_anchor = 0.0f;
         _smooth_split = 0.0f;
         _smooth_skew = 0.0f;
+        _karplus_d = tuning::kMinDelaySamples;
+        _karplus_inc = 0.0f;
+        _in_karplus = false;
         _pending_jump = false;
         _pending_jump_tgt = 0.0f;
         _pending_jump_fade = tuning::kXfadeSamples;
@@ -61,6 +64,9 @@ public:
             _initialized = true;
             _head_a = _target_samples;
             _head_b = _target_samples;
+            _karplus_d = _target_samples;
+            _karplus_inc = 0.0f;
+            _in_karplus = false;
             _anchor_a = _target_samples;
             _anchor_b = _target_samples;
             _active_head = 0;
@@ -99,66 +105,81 @@ public:
         }
         _was_looping = time_reg.has_loop;
 
-        // Smooth dual-head crossfade across the entire delay range (no 1/3 mode switch or pop)
-        (void)clock_rate;
-        float active_val = time_reg.has_loop ? ((_active_head == 0) ? _len_a : _len_b)
-                                             : ((_active_head == 0) ? _head_a : _head_b);
-        float move_thresh = std::clamp(active_val * 0.02f, 8.0f, 160.0f);
-
-        if (!_xfade_active) {
-            bool trigger_xfade = false;
-            if (time_reg.has_loop) {
-                float target_val = std::max(48.0f, time_reg.loop_len);
-                float active_anchor = (_active_head == 0) ? _anchor_a : _anchor_b;
-                float target_anchor = (time_reg.loop_anchor > 0) ? static_cast<float>(time_reg.loop_anchor) : 0.0f;
-                float anchor_thresh = std::max(128.0f, active_val * 0.035f);
-                if (std::abs(target_val - active_val) > move_thresh ||
-                    std::abs(target_anchor - active_anchor) > anchor_thresh) {
-                    trigger_xfade = true;
-                }
-            } else {
-                if (read_speed >= -0.01f && std::abs(_target_samples - active_val) > move_thresh) {
-                    trigger_xfade = true;
-                }
+        // Short Karplus-Strong range (< ~22ms, pitched comb >= 45Hz): continuous pop-free pitch glide
+        // Longer delay range (>= ~22ms): pitch-free dual-head crossfade
+        float karplus_thresh = 1056.0f * std::clamp(clock_rate, 0.15f, 2.0f);
+        if (_target_samples < karplus_thresh && !time_reg.has_loop && !_xfade_active) {
+            float cur = (_active_head == 0) ? _head_a : _head_b;
+            if (!_in_karplus) {
+                _in_karplus = true;
+                _karplus_d = cur;
+                _head_a = cur;
+                _head_b = cur;
             }
+            _karplus_d += 0.12f * (_target_samples - _karplus_d);
+            _karplus_inc = (_karplus_d - cur) * (1.0f / 64.0f);
+        } else {
+            _in_karplus = false;
+            _karplus_inc = 0.0f;
+            float active_val = time_reg.has_loop ? ((_active_head == 0) ? _len_a : _len_b)
+                                                 : ((_active_head == 0) ? _head_a : _head_b);
+            float move_thresh = std::clamp(active_val * 0.02f, 24.0f, 160.0f);
 
-            if (trigger_xfade) {
-                if (_active_head == 0) {
-                    if (time_reg.has_loop) {
-                        float target_val = std::max(48.0f, time_reg.loop_len);
-                        float target_anchor = (time_reg.loop_anchor > 0) ? static_cast<float>(time_reg.loop_anchor) : 0.0f;
-                        _anchor_b = target_anchor;
-                        _len_b = target_val;
-                        _inv_len_b = 1.0f / _len_b;
-                        _seam_len_b = std::clamp(_len_b * 0.08f, 16.0f, 64.0f);
-                        _inv_seam_len_b = 1.0f / _seam_len_b;
-                        float dist = _head_a - _anchor_b;
-                        _phase_b = FastWrap(_len_b - dist, _len_b, _inv_len_b);
-                    } else {
-                        _head_b = _target_samples;
+            if (!_xfade_active) {
+                bool trigger_xfade = false;
+                if (time_reg.has_loop) {
+                    float target_val = std::max(48.0f, time_reg.loop_len);
+                    float active_anchor = (_active_head == 0) ? _anchor_a : _anchor_b;
+                    float target_anchor = (time_reg.loop_anchor > 0) ? static_cast<float>(time_reg.loop_anchor) : 0.0f;
+                    float anchor_thresh = std::max(128.0f, active_val * 0.035f);
+                    if (std::abs(target_val - active_val) > move_thresh ||
+                        std::abs(target_anchor - active_anchor) > anchor_thresh) {
+                        trigger_xfade = true;
                     }
-                    _xfade_active = true;
-                    _xfade_dir = 1;
-                    _xfade_progress = 0.0f;
-                    _xfade_step = kInvXfadeSamples;
                 } else {
-                    if (time_reg.has_loop) {
-                        float target_val = std::max(48.0f, time_reg.loop_len);
-                        float target_anchor = (time_reg.loop_anchor > 0) ? static_cast<float>(time_reg.loop_anchor) : 0.0f;
-                        _anchor_a = target_anchor;
-                        _len_a = target_val;
-                        _inv_len_a = 1.0f / _len_a;
-                        _seam_len_a = std::clamp(_len_a * 0.08f, 16.0f, 64.0f);
-                        _inv_seam_len_a = 1.0f / _seam_len_a;
-                        float dist = _head_b - _anchor_a;
-                        _phase_a = FastWrap(_len_a - dist, _len_a, _inv_len_a);
-                    } else {
-                        _head_a = _target_samples;
+                    if (read_speed >= -0.01f && std::abs(_target_samples - active_val) > move_thresh) {
+                        trigger_xfade = true;
                     }
-                    _xfade_active = true;
-                    _xfade_dir = -1;
-                    _xfade_progress = 1.0f;
-                    _xfade_step = kInvXfadeSamples;
+                }
+
+                if (trigger_xfade) {
+                    if (_active_head == 0) {
+                        if (time_reg.has_loop) {
+                            float target_val = std::max(48.0f, time_reg.loop_len);
+                            float target_anchor = (time_reg.loop_anchor > 0) ? static_cast<float>(time_reg.loop_anchor) : 0.0f;
+                            _anchor_b = target_anchor;
+                            _len_b = target_val;
+                            _inv_len_b = 1.0f / _len_b;
+                            _seam_len_b = std::clamp(_len_b * 0.08f, 16.0f, 64.0f);
+                            _inv_seam_len_b = 1.0f / _seam_len_b;
+                            float dist = _head_a - _anchor_b;
+                            _phase_b = FastWrap(_len_b - dist, _len_b, _inv_len_b);
+                        } else {
+                            _head_b = _target_samples;
+                        }
+                        _xfade_active = true;
+                        _xfade_dir = 1;
+                        _xfade_progress = 0.0f;
+                        _xfade_step = kInvXfadeSamples;
+                    } else {
+                        if (time_reg.has_loop) {
+                            float target_val = std::max(48.0f, time_reg.loop_len);
+                            float target_anchor = (time_reg.loop_anchor > 0) ? static_cast<float>(time_reg.loop_anchor) : 0.0f;
+                            _anchor_a = target_anchor;
+                            _len_a = target_val;
+                            _inv_len_a = 1.0f / _len_a;
+                            _seam_len_a = std::clamp(_len_a * 0.08f, 16.0f, 64.0f);
+                            _inv_seam_len_a = 1.0f / _seam_len_a;
+                            float dist = _head_b - _anchor_a;
+                            _phase_a = FastWrap(_len_a - dist, _len_a, _inv_len_a);
+                        } else {
+                            _head_a = _target_samples;
+                        }
+                        _xfade_active = true;
+                        _xfade_dir = -1;
+                        _xfade_progress = 1.0f;
+                        _xfade_step = kInvXfadeSamples;
+                    }
                 }
             }
         }
@@ -320,6 +341,9 @@ public:
             _head_b += step;
             if (_head_a >= kMaxDelay) _head_a -= (kMaxDelay - tuning::kMinDelaySamples);
             if (_head_b >= kMaxDelay) _head_b -= (kMaxDelay - tuning::kMinDelaySamples);
+        } else if (__builtin_expect(_karplus_inc != 0.0f, 0)) {
+            _head_a += _karplus_inc;
+            _head_b = _head_a;
         }
 
 
@@ -580,6 +604,9 @@ private:
     float    _split_ratio{1.0f};
     float    _split_offset{0.0f};
     bool     _initialized{false};
+    float    _karplus_d{tuning::kMinDelaySamples};
+    float    _karplus_inc{0.0f};
+    bool     _in_karplus{false};
     bool     _pending_jump{false};
     float    _pending_jump_tgt{0.0f};
     uint16_t _pending_jump_fade{tuning::kXfadeSamples};
